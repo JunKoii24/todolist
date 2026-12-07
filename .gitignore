@@ -1,0 +1,10 @@
+build/
+dist/
+*.db
+*.db-wal
+*.db-shm
+instance.json
+edge-profile*/
+logs/
+.DS_Store
+tests/e2e/.artifacts/

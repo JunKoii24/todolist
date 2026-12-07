@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Habit Daily</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="stylesheet" href="/styles/tokens.css" />
+  <link rel="stylesheet" href="/styles/main.css" />
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var isWidget = params.get('mode') === 'widget';
+      if (isWidget) {
+        document.title = 'Habit Daily \u2014 Mini Widget';
+        document.documentElement.setAttribute('data-mode', 'widget');
+      } else {
+        document.documentElement.setAttribute('data-mode', 'app');
+      }
+      var savedTheme = localStorage.getItem('habitdaily_theme');
+      if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      } else {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="app-root" class="app-root">
+    <div class="loading-shell" aria-busy="true">
+      <div class="loading-spinner"></div>
+    </div>
+  </div>
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+  <div id="celebration-layer" class="celebration-layer" aria-live="polite"></div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'widget') {
+      import('/js/widget.js').then((m) => m.initWidget());
+    } else {
+      import('/js/app.js').then((m) => m.initApp());
+    }
+  </script>
+</body>
+</html>

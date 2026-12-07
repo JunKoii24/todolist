@@ -1,0 +1,15 @@
+{
+  "name": "habit-daily-windows",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test tests/unit/*.test.mjs tests/api/*.test.mjs",
+    "test:e2e": "node tests/e2e/e2e.test.mjs",
+    "build:native": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-native.ps1",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-win.ps1",
+    "test:packaged": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke-packaged.ps1",
+    "verify:all": "npm test && npm run test:e2e && npm run package && npm run test:packaged"
+  }
+}
