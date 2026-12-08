@@ -7,9 +7,24 @@ import {
   formatReadableDate,
   getWeekdayLabels,
 } from './i18n.js';
-import { HABIT_COLORS, HABIT_ICON_KEYS, renderIcon } from './icons.js';
-import { renderMascot } from './mascots.js';
+import { HABIT_ICON_KEYS, renderIcon } from './icons.js';
+import { getHabitToneClass, renderMascot } from './mascots.js';
 import { createTimerManager, formatCountdown } from './timer.js';
+
+const HABIT_SWATCH_COLORS = [
+  '#26C26A',
+  '#F59E0B',
+  '#EA6A4F',
+  '#14B8A6',
+  '#65A30D',
+  '#D97706',
+  '#0D9488',
+  '#475569',
+  '#B45309',
+  '#16A34A',
+  '#E17055',
+  '#64748B',
+];
 
 function getLocalTodayStr() {
   const d = new Date();
@@ -180,7 +195,7 @@ function makeDefaultHabitForm() {
     title: '',
     quote: '',
     icon: 'check',
-    color: HABIT_COLORS[6],
+    color: HABIT_SWATCH_COLORS[0],
     scheduleType: 'daily',
     scheduleDays: [1, 2, 3, 4, 5],
     weeklyTarget: 3,
@@ -232,28 +247,6 @@ function getFilteredHabits() {
       String(h.title || '').toLowerCase().includes(q) ||
       String(h.quote || '').toLowerCase().includes(q),
   );
-}
-
-const PASTEL_TONES = ['tone-lavender', 'tone-mint', 'tone-coral', 'tone-sky', 'tone-peach'];
-
-function getHabitToneClass(habit, idx = 0) {
-  const color = String(habit?.color || '').toLowerCase();
-  if (color.includes('ff5a5f') || color.includes('f43f5e') || color.includes('f68d77') || color.includes('ec4899')) {
-    return 'tone-coral';
-  }
-  if (color.includes('10b981') || color.includes('14b8a6') || color.includes('22c55e') || color.includes('7ee0b8')) {
-    return 'tone-mint';
-  }
-  if (color.includes('0ea5e9')) {
-    return 'tone-sky';
-  }
-  if (color.includes('ff8a00') || color.includes('f5b700') || color.includes('ffc48c')) {
-    return 'tone-peach';
-  }
-  if (color.includes('6366f1') || color.includes('8b5cf6') || color.includes('b8a2ff')) {
-    return 'tone-lavender';
-  }
-  return PASTEL_TONES[idx % PASTEL_TONES.length];
 }
 
 function normalizeMonthLogs(monthLogs) {
@@ -405,10 +398,10 @@ function renderSidebar() {
       ${renderMascot('sidebar', { label: t('mascotGreeting') })}
 
       <div class="sidebar-quick-actions" aria-label="Quick actions">
-        <button type="button" class="quick-circle-btn is-coral" data-action="open-create" title="${escapeHtml(t('newHabit'))}" aria-label="${escapeHtml(t('newHabit'))}">
+        <button type="button" class="quick-circle-btn is-amber" data-action="open-create" title="${escapeHtml(t('newHabit'))}" aria-label="${escapeHtml(t('newHabit'))}">
           ${renderIcon('plus', 16)}
         </button>
-        <button type="button" class="quick-circle-btn is-lavender" data-action="nav" data-tab="insights" title="${escapeHtml(t('navInsights'))}" aria-label="${escapeHtml(t('navInsights'))}">
+        <button type="button" class="quick-circle-btn is-emerald" data-action="nav" data-tab="insights" title="${escapeHtml(t('navInsights'))}" aria-label="${escapeHtml(t('navInsights'))}">
           ${renderIcon('insights', 16)}
         </button>
         <button type="button" class="quick-circle-btn is-glass" data-action="open-widget" title="${escapeHtml(t('openWidget'))}" aria-label="${escapeHtml(t('openWidget'))}">
@@ -490,7 +483,7 @@ function renderTimerStrip(habit, isFutureDate) {
             cy="14"
             r="${r}"
             fill="none"
-            stroke="var(--hue-sky)"
+            stroke="var(--accent-amber, #F59E0B)"
             stroke-width="3"
             stroke-linecap="round"
             stroke-dasharray="${circ.toFixed(2)}"
@@ -526,7 +519,7 @@ function renderHabitCard(habit, index, totalVisible, isFutureDate) {
       : ds?.status === 'paused'
         ? ' timer-paused is-paused'
         : '';
-  const toneClass = getHabitToneClass(habit, index);
+  const toneClass = getHabitToneClass(habit.color);
   const initialFill = hasTimer
     ? ds.status === 'running' || ds.status === 'paused'
       ? ds.progress
@@ -579,7 +572,7 @@ function renderHabitCard(habit, index, totalVisible, isFutureDate) {
   return `
     <article
       class="habit-card ${toneClass}${completedClass}${compactClass}${timerStateClass}"
-      style="--habit-color: ${escapeHtml(habit.color || '#6366F1')}"
+      style="--habit-color: ${escapeHtml(habit.color || '#26C26A')}"
       data-testid="habit-card-${idAttr}"
       ${hasTimer ? `data-timer-habit-id="${idAttr}" data-timer-date="${escapeHtml(state.selectedDate)}"` : ''}
     >
@@ -790,7 +783,7 @@ function renderRightRail(summary, readable, relativeTag, isFutureDate) {
                         : `<button type="button" class="icon-btn" data-action="habit-toggle" data-id="${idAttr}" ${isFutureDate ? 'disabled' : ''} aria-label="${escapeHtml(habit.title)}">${renderIcon('check', 13)}</button>`;
 
                     return `
-                      <div class="rail-next-item ${isTimer ? 'is-active-timer' : ''}" style="--habit-color: ${escapeHtml(habit.color || '#6366F1')}">
+                      <div class="rail-next-item ${isTimer ? 'is-active-timer' : ''}" style="--habit-color: ${escapeHtml(habit.color || '#26C26A')}">
                         <span class="rail-next-icon">${renderIcon(habit.icon || 'check', 14)}</span>
                         <div class="rail-next-copy">
                           <div class="rail-next-title">${escapeHtml(habit.title)}</div>
@@ -828,12 +821,19 @@ function renderTodayView() {
   const effectiveTheme = getEffectiveTheme(state.settings.theme);
   const themeIcon = effectiveTheme === 'dark' ? 'sun' : 'moon';
   const langCode = (state.settings.language || 'en').toUpperCase();
+  const activeTimersCount = timerManager.getActiveSessions(todayStr).length;
 
   return `
     <section class="today-workspace">
+      <div class="top-metrics-bar" aria-label="Daily metrics">
+        <span class="metric-pill tabular">${renderIcon('today', 13)} ${escapeHtml(t('metricDone'))}: <strong>${summary.completedDueCount}/${summary.dueCount}</strong></span>
+        <span class="metric-pill tabular">${renderIcon('flame', 13)} <strong>${Math.round(summary.completionRate || 0)}%</strong></span>
+        <span class="metric-pill tabular">${renderIcon('timer', 13)} ${escapeHtml(t('metricActiveTimers'))}: <strong>${activeTimersCount}</strong></span>
+      </div>
+
       <header class="glass-topbar view-header">
         <div class="view-title-group">
-          <h1 class="view-title">${escapeHtml(t('navToday'))}</h1>
+          <h1 class="view-title">${escapeHtml(t('greetingTitle'))}</h1>
           <span class="title-accent-bar" aria-hidden="true"></span>
         </div>
         <div class="topbar-actions">
@@ -848,15 +848,20 @@ function renderTodayView() {
               aria-label="${escapeHtml(t('searchPlaceholder'))}"
             />
           </div>
-          <button type="button" class="glass-icon-circle" data-action="toggle-theme" title="${escapeHtml(effectiveTheme === 'dark' ? t('themeLightSide') : t('themeDarkSide'))}" aria-label="${escapeHtml(effectiveTheme === 'dark' ? t('themeLightSide') : t('themeDarkSide'))}">
-            ${renderIcon(themeIcon, 16)}
+          <button
+            type="button"
+            class="crystal-theme-toggle ${effectiveTheme === 'dark' ? 'is-dark' : ''}"
+            data-testid="btn-crystal-theme-toggle"
+            data-action="toggle-theme"
+            aria-pressed="${effectiveTheme === 'dark' ? 'true' : 'false'}"
+            title="${escapeHtml(effectiveTheme === 'dark' ? t('themeLightSide') : t('themeDarkSide'))}"
+          >
+            <span class="crystal-lens-knob" aria-hidden="true">${renderIcon(themeIcon, 14)}</span>
+            <span class="crystal-toggle-label">${escapeHtml(effectiveTheme === 'dark' ? t('themeLabelDark') : t('themeLabelLight'))}</span>
           </button>
           <button type="button" class="glass-icon-circle tabular" data-testid="btn-lang-toggle" data-action="toggle-language" title="${escapeHtml(t('fieldLanguage'))}" aria-label="${escapeHtml(t('fieldLanguage'))}">
             ${escapeHtml(langCode)}
           </button>
-          <div class="mascot-avatar-badge">
-            ${renderMascot('hero', { completionRate: summary.completionRate })}
-          </div>
         </div>
       </header>
 
@@ -869,6 +874,9 @@ function renderTodayView() {
           }
 
           <div class="toolbar-row">
+            <button type="button" class="btn-neu-plus" data-action="open-create" title="${escapeHtml(t('newHabit'))}" aria-label="${escapeHtml(t('newHabit'))}">
+              ${renderIcon('plus', 17)}
+            </button>
             <div class="filter-pills segmented-tabs" role="tablist">
               ${['due', 'all', 'completed', 'archived']
                 .map((key) => {
@@ -939,6 +947,10 @@ function renderTodayView() {
         </div>
 
         ${renderRightRail(summary, readable, relativeTag, isFutureDate)}
+      </div>
+
+      <div class="mascot-fab" aria-label="${escapeHtml(t('mascotGreeting'))}">
+        ${renderMascot('hero', { completionRate: summary.completionRate })}
       </div>
     </section>
   `;
@@ -1044,7 +1056,7 @@ function renderInsightsView() {
                   .map((item, idx) => {
                     const rate = Math.round(Number(item.rateInRange ?? item.rate ?? item.completionRate ?? 0));
                     const streak = item.currentStreak ?? item.streak ?? 0;
-                    const color = item.color || '#6366F1';
+                    const color = item.color || '#26C26A';
                     return `
                       <div class="leaderboard-row">
                         <div class="leaderboard-left">
@@ -1230,7 +1242,7 @@ function renderHabitModal() {
           <div class="field-group">
             <span class="field-label">${escapeHtml(t('fieldColor'))}</span>
             <div class="color-picker-row">
-              ${HABIT_COLORS.map(
+              ${HABIT_SWATCH_COLORS.map(
                 (hex, idx) => `
                   <button
                     type="button"
@@ -1247,7 +1259,7 @@ function renderHabitModal() {
                 type="text"
                 class="input hex-input"
                 maxlength="7"
-                placeholder="#6366F1"
+                placeholder="#F59E0B"
                 value="${escapeHtml(f.color)}"
                 data-testid="input-habit-color"
                 data-field="color"
@@ -1493,7 +1505,7 @@ function renderDetailModal() {
   const leadingBlanks = weekStart === 7 ? (firstIso === 7 ? 0 : firstIso) : firstIso - 1;
   const logsMap = normalizeMonthLogs(data?.monthLogs);
   const recentNotes = Array.isArray(data?.recentNotes) ? data.recentNotes : [];
-  const habitColor = habit?.color || '#6366F1';
+  const habitColor = habit?.color || '#26C26A';
 
   return `
     <div class="modal-backdrop" data-action="close-backdrop">
@@ -1718,6 +1730,8 @@ async function handleClick(e) {
       state.settings.theme = nextTheme;
       applyTheme(nextTheme);
       render();
+      const crystalEl = document.querySelector('[data-testid="btn-crystal-theme-toggle"]');
+      if (crystalEl) anim.animateCrystalToggle?.(crystalEl);
       await api.updateSettings({ theme: nextTheme });
     } else if (action === 'toggle-language') {
       const nextLang = state.settings.language === 'vi' ? 'en' : 'vi';
@@ -1846,7 +1860,7 @@ async function handleClick(e) {
           title: h.title || '',
           quote: h.quote || '',
           icon: h.icon || 'check',
-          color: h.color || HABIT_COLORS[6],
+          color: h.color || HABIT_SWATCH_COLORS[0],
           scheduleType: h.scheduleType || 'daily',
           scheduleDays: Array.isArray(h.scheduleDays) && h.scheduleDays.length ? [...h.scheduleDays] : [1, 2, 3, 4, 5],
           weeklyTarget: h.weeklyTarget || 3,
@@ -2141,7 +2155,7 @@ async function handleSubmit(e) {
     title: trimmedTitle,
     quote: f.quote.trim(),
     icon: f.icon,
-    color: /^#[0-9A-Fa-f]{6}$/.test(f.color.trim()) ? f.color.trim() : '#6366F1',
+    color: /^#[0-9A-Fa-f]{6}$/.test(f.color.trim()) ? f.color.trim() : '#26C26A',
     scheduleType: f.scheduleType,
     scheduleDays: f.scheduleType === 'weekdays' ? f.scheduleDays : [],
     weeklyTarget: f.scheduleType === 'weekly_count' ? Number(f.weeklyTarget) || 3 : 3,
@@ -2186,7 +2200,7 @@ export async function initApp() {
 
   await Promise.all([loadSettings(), loadHabits()]);
   await timerManager.hydrateAndRecoverOverdue();
-  anim.queue({ staggerList: true });
+  anim.queue({ dashboardEntrance: true, staggerList: true });
   render();
   setupSse();
 }

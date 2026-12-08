@@ -372,6 +372,87 @@ async function assertBrightMulticolorTheme(page, label) {
   return report;
 }
 
+async function assertNoPurpleOrBluePurple(page, label) {
+  const violations = await page.evaluate(() => {
+    function parseRgbs(raw) {
+      if (!raw) return [];
+      const matches = String(raw).match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/gi) || [];
+      return matches
+        .map((token) => {
+          const m = token.match(/rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
+          if (!m) return null;
+          return {
+            r: Number(m[1]),
+            g: Number(m[2]),
+            b: Number(m[3]),
+            a: m[4] === undefined ? 1 : Number(m[4]),
+            token,
+          };
+        })
+        .filter((c) => c && c.a > 0.08);
+    }
+
+    function rgbToHueSat(r, g, b) {
+      const rn = r / 255;
+      const gn = g / 255;
+      const bn = b / 255;
+      const max = Math.max(rn, gn, bn);
+      const min = Math.min(rn, gn, bn);
+      const d = max - min;
+      if (d === 0) return { hue: 0, sat: 0, chroma: 0 };
+      const l = (max + min) / 2;
+      const sat = d / (1 - Math.abs(2 * l - 1));
+      let h = 0;
+      if (max === rn) h = ((gn - bn) / d) % 6;
+      else if (max === gn) h = (bn - rn) / d + 2;
+      else h = (rn - gn) / d + 4;
+      h = Math.round(h * 60);
+      if (h < 0) h += 360;
+      return { hue: h, sat, chroma: Math.round(d * 255) };
+    }
+
+    const selectors = [
+      'body',
+      '.studio-backdrop',
+      '.app-shell',
+      '.btn-primary',
+      '.nav-item.active',
+      '.habit-liquid-fill',
+      '.rail-ring-card svg circle',
+      '.crystal-theme-toggle',
+    ];
+    const hits = [];
+    for (const sel of selectors) {
+      for (const el of document.querySelectorAll(sel)) {
+        const st = window.getComputedStyle(el);
+        const props = [
+          ['backgroundColor', st.backgroundColor],
+          ['backgroundImage', st.backgroundImage],
+          ['color', st.color],
+          ['borderColor', st.borderColor],
+          ['fill', st.fill],
+          ['stroke', st.stroke],
+        ];
+        for (const [prop, val] of props) {
+          for (const c of parseRgbs(val)) {
+            const { hue, sat, chroma } = rgbToHueSat(c.r, c.g, c.b);
+            if (chroma >= 28 && sat > 0.25 && hue >= 225 && hue <= 310) {
+              hits.push(`${sel} ${prop}=${c.token} (hue=${hue}, sat=${sat.toFixed(2)}, chroma=${chroma})`);
+            }
+          }
+        }
+      }
+    }
+    return hits;
+  });
+
+  assert.equal(
+    violations.length,
+    0,
+    `[${label}] Found forbidden purple/violet/indigo/blue-purple colors:\n - ${violations.join('\n - ')}`,
+  );
+}
+
 async function assertMascotsAndLayout(page, expectedTestIds, contextLabel, { checkVerticalBounds = true } = {}) {
   const check = await page.evaluate(
     (testIds, checkVert) => {
@@ -477,12 +558,15 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
   try {
     server = await startBackendServer(dataDir);
 
-    // Verify /favicon.ico and offline /vendor/motion.min.js return 200 cleanly (never 404)
+    // Verify /favicon.ico and offline /vendor/motion.min.js + /vendor/gsap.min.js return 200 cleanly
     const faviconRes = await httpFetchText(`${server.baseUrl}/favicon.ico`);
     assert.equal(faviconRes.status, 200, `Expected /favicon.ico to return 200, got ${faviconRes.status}`);
     const motionRes = await httpFetchText(`${server.baseUrl}/vendor/motion.min.js`);
     assert.equal(motionRes.status, 200, `Expected /vendor/motion.min.js to return 200, got ${motionRes.status}`);
     assert.ok(motionRes.body.length > 10000, 'Expected non-empty offline motion.min.js bundle');
+    const gsapRes = await httpFetchText(`${server.baseUrl}/vendor/gsap.min.js`);
+    assert.equal(gsapRes.status, 200, `Expected /vendor/gsap.min.js to return 200, got ${gsapRes.status}`);
+    assert.ok(gsapRes.body.length > 10000, 'Expected non-empty offline gsap.min.js bundle');
 
     browser = await launchEdgeBrowser();
     const page = await browser.getInitialPage();
@@ -499,35 +583,40 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     await page.waitForSelector('[data-testid="habit-list"]');
     await page.waitForSelector('[data-testid="mascot-empty"]');
 
-    // 0. Default Bright Light Liquid Glass Theme, Backdrop Filter, Coral Pill, Multi-Segment Ring & Empty Mascot
+    // 0. Default Neumorphic Soft-Stone Light Theme, Crystal Toggle, Multi-Segment Ring, Zero Purple & Empty Mascot
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(236, 239, 244)',
     );
     const defaultLightBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(defaultLightBg, 'rgb(221, 227, 236)', 'Default v2.1 Liquid Glass body background should be #DDE3EC');
+    assert.equal(defaultLightBg, 'rgb(236, 239, 244)', 'Default v2.2 Neumorphic Soft-Stone body background should be #ECEFF4');
 
-    const liquidGlassAudit = await page.evaluate(() => {
+    const v22VisualAudit = await page.evaluate(() => {
       const shell = document.querySelector('.app-shell');
-      const shellStyle = shell ? window.getComputedStyle(shell) : null;
-      const backdropFilter = shellStyle ? (shellStyle.backdropFilter || shellStyle.webkitBackdropFilter || '') : '';
-      const activeNav = document.querySelector('.nav-item.active');
-      const activeNavStyle = activeNav ? window.getComputedStyle(activeNav) : null;
-      const activeNavBg = activeNavStyle ? `${activeNavStyle.backgroundColor} ${activeNavStyle.backgroundImage}` : '';
+      const shellShadow = shell ? window.getComputedStyle(shell).boxShadow : '';
+      const crystalToggle = document.querySelector('.crystal-theme-toggle');
+      const crystalRect = crystalToggle ? crystalToggle.getBoundingClientRect() : null;
+      const neuPlus = document.querySelector('.btn-neu-plus');
+      const neuPlusShadow = neuPlus ? window.getComputedStyle(neuPlus).boxShadow : '';
       const ringSvg = document.querySelector('.rail-ring-card svg');
       const ringCircles = ringSvg ? ringSvg.querySelectorAll('circle').length : 0;
-      return { backdropFilter, activeNavBg, hasRingSvg: Boolean(ringSvg), ringCircles };
+      return {
+        shellShadow,
+        hasCrystalToggle: Boolean(crystalRect && crystalRect.width > 0 && crystalRect.height > 0),
+        neuPlusShadow,
+        hasRingSvg: Boolean(ringSvg),
+        ringCircles,
+      };
     });
-    assert.match(liquidGlassAudit.backdropFilter, /blur\(/i, `Expected .app-shell frosted backdrop-filter blur, got: ${liquidGlassAudit.backdropFilter}`);
-    assert.ok(
-      /246,\s*141,\s*119|250,\s*155,\s*134|244,\s*129,\s*106/i.test(liquidGlassAudit.activeNavBg),
-      `Expected coral active nav pill background, got: ${liquidGlassAudit.activeNavBg}`,
-    );
-    assert.equal(liquidGlassAudit.hasRingSvg, true, 'Expected multi-segment circular progress ring SVG in right rail');
-    assert.ok(liquidGlassAudit.ringCircles >= 4, `Expected multi-segment ring circles >= 4, got ${liquidGlassAudit.ringCircles}`);
+    assert.ok(v22VisualAudit.shellShadow && v22VisualAudit.shellShadow !== 'none', 'Expected neumorphic shadow on .app-shell');
+    assert.equal(v22VisualAudit.hasCrystalToggle, true, 'Expected visible .crystal-theme-toggle pill');
+    assert.ok(v22VisualAudit.neuPlusShadow && v22VisualAudit.neuPlusShadow !== 'none', 'Expected neumorphic shadow on .btn-neu-plus');
+    assert.equal(v22VisualAudit.hasRingSvg, true, 'Expected multi-segment circular progress ring SVG in right rail');
+    assert.ok(v22VisualAudit.ringCircles >= 4, `Expected multi-segment ring circles >= 4, got ${v22VisualAudit.ringCircles}`);
 
+    await assertNoPurpleOrBluePurple(page, 'initial-light-neumorphic');
     await assertBrightMulticolorTheme(page, 'initial-empty-today');
     await assertMascotsAndLayout(page, ['mascot-hero', 'mascot-sidebar', 'mascot-empty'], 'desktop-empty-state');
     await page.captureScreenshot(path.join(ARTIFACTS_DIR, 'empty-state.png'));
@@ -545,34 +634,35 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(236, 239, 244)',
     );
     const lightBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(lightBg, 'rgb(221, 227, 236)', 'Light theme body background should be #DDE3EC');
+    assert.equal(lightBg, 'rgb(236, 239, 244)', 'Light theme body background should be #ECEFF4');
 
     await clickAndVerifyMotion(page, '[data-testid="btn-theme-toggle"]', 'btn-theme-toggle');
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(75, 85, 99)',
     );
     const darkBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(darkBg, 'rgb(15, 21, 34)', 'Dark theme body background should be #0F1522');
+    assert.equal(darkBg, 'rgb(75, 85, 99)', 'Dark theme body background should be #4B5563');
     assert.notEqual(darkBg, lightBg);
+    await assertNoPurpleOrBluePurple(page, 'dark-slate-mist-settings');
 
     await page.selectOption('[data-testid="select-theme"]', 'system');
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'system',
     );
 
-    // Return to bright 'light' theme for v2 multicolor tests & visual judge captures
+    // Return to bright 'light' theme for v2.2 tests & visual judge captures
     await page.selectOption('[data-testid="select-theme"]', 'light');
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(236, 239, 244)',
     );
 
     // 2. Create daily check habit & numeric counter habit (and verify R1 CTA + Modal motion)
@@ -601,7 +691,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     await page.fill('[data-testid="input-habit-title"]', 'Drink Water');
     await page.fill('[data-testid="input-habit-quote"]', 'Hydration fuels focus');
     await page.click('[data-testid="icon-option-water"]');
-    await page.fill('[data-testid="input-habit-color"]', '#0EA5E9');
+    await page.fill('[data-testid="input-habit-color"]', '#26C26A');
     await page.selectOption('[data-testid="select-schedule-type"]', 'daily');
     await page.selectOption('[data-testid="select-target-type"]', 'counter');
     await page.waitForSelector('[data-testid="input-target-count"]');
@@ -849,7 +939,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       title: 'Read 10 Pages',
       quote: 'Daily learning compounds',
       icon: 'book',
-      color: '#8B5CF6',
+      color: '#EA6A4F',
       scheduleType: 'daily',
       scheduleDays: [],
       weeklyTarget: 3,
@@ -1031,6 +1121,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     await page.click(`[data-testid="habit-timer-start-${timerId}"]`);
     await page.waitForSelector(`[data-testid="mascot-timer-${timerId}"]`);
     await sleep(1100);
+    await assertNoPurpleOrBluePurple(page, 'timer-running-light');
     await assertMascotsAndLayout(
       page,
       ['mascot-hero', 'mascot-sidebar', `mascot-timer-${timerId}`],
@@ -1091,7 +1182,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(75, 85, 99)',
     );
 
     assert.equal(externalRequests.length, 0, `Expected 0 external network requests across session, got: ${externalRequests.join(', ')}`);
@@ -1115,7 +1206,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await freshPage.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(75, 85, 99)',
     );
 
     // Verify all 3 habits, timed completion, counts, streaks, and notes persisted
@@ -1123,6 +1214,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.querySelectorAll('[data-testid^="habit-card-"]').length === 3,
     );
     await sleep(450);
+    await assertNoPurpleOrBluePurple(freshPage, 'dark-slate-mist-today');
     await freshPage.captureScreenshot(path.join(ARTIFACTS_DIR, 'dark-liquid-glass.png'));
     const persistedProgress = await freshPage.textContent('[data-testid="daily-progress-text"]');
     assert.match(persistedProgress, /3\s*\/\s*3\s*\(100%\)/);

@@ -1,6 +1,8 @@
 import {
   EASE_CURVES,
   SPRING_PRESETS,
+  animateCrystalToggle,
+  animateDashboardEntrance,
   animateElastic,
   animateModalEnter,
   animateNumberPop,
@@ -15,6 +17,7 @@ import {
   animateTimerStart,
   animateViewEnter,
   burstParticles,
+  gsap,
   markAnimated,
   motionAnimate,
   prefersReducedMotion,
@@ -27,6 +30,8 @@ import { renderMascot } from './mascots.js';
 export {
   EASE_CURVES,
   SPRING_PRESETS,
+  animateCrystalToggle,
+  animateDashboardEntrance,
   animateElastic,
   animateModalEnter,
   animateNumberPop,
@@ -41,6 +46,7 @@ export {
   animateTimerStart,
   animateViewEnter,
   burstParticles,
+  gsap,
   spawnRipple,
   spawnShockwave,
   spawnSpecularGlint,
@@ -49,6 +55,9 @@ export {
 const INTERACTIVE_SELECTOR = [
   '.btn',
   '.btn-coral-cta',
+  '.btn-neu-plus',
+  '.crystal-theme-toggle',
+  '.mascot-fab',
   '.sidebar-action-btn',
   '.quick-circle-btn',
   '.glass-icon-circle',
@@ -69,7 +78,7 @@ const INTERACTIVE_SELECTOR = [
 ].join(', ');
 
 const SMALL_ICON_SELECTOR =
-  '.icon-btn, .counter-btn, .quick-circle-btn, .glass-icon-circle, .date-nav, .color-swatch, .icon-option';
+  '.icon-btn, .counter-btn, .btn-neu-plus, .quick-circle-btn, .glass-icon-circle, .date-nav, .color-swatch, .icon-option';
 
 export function createAnimationController() {
   let celebrationTimeout = null;
@@ -82,6 +91,7 @@ export function createAnimationController() {
     modalOpenedTestId: null,
     staggerList: false,
     staggerInsights: false,
+    dashboardEntrance: false,
     confettiTargetSelector: null,
     celebrateBanner: null,
     viewEnterSelector: null,
@@ -95,6 +105,7 @@ export function createAnimationController() {
     if (updates.modalOpenedTestId) pending.modalOpenedTestId = updates.modalOpenedTestId;
     if (updates.staggerList) pending.staggerList = true;
     if (updates.staggerInsights) pending.staggerInsights = true;
+    if (updates.dashboardEntrance) pending.dashboardEntrance = true;
     if (updates.confettiTargetSelector) pending.confettiTargetSelector = updates.confettiTargetSelector;
     if (updates.celebrateBanner) pending.celebrateBanner = updates.celebrateBanner;
     if (updates.viewEnterSelector) pending.viewEnterSelector = updates.viewEnterSelector;
@@ -152,35 +163,34 @@ export function createAnimationController() {
 
     const reduced = prefersReducedMotion();
     try {
-      motionAnimate(
+      gsap.fromTo(
         banner,
+        reduced ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.95 },
         reduced
-          ? { opacity: [0, 1] }
-          : { opacity: [0, 1], y: [-10, 0], scale: [0.95, 1] },
-        reduced ? { duration: 0.14, ease: EASE_CURVES.out } : SPRING_PRESETS.modal,
+          ? { opacity: 1, duration: 0.14, ease: 'power2.out' }
+          : { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: 'power3.out', clearProps: 'transform' },
       );
       markAnimated(banner, 'celebration-enter');
     } catch {
-      // fallback static
+      // static fallback
     }
 
     celebrationTimeout = setTimeout(() => {
       if (activeCelebrationNode !== banner) return;
       try {
-        const ctrl = motionAnimate(
-          banner,
-          reduced
-            ? { opacity: [1, 0] }
-            : { opacity: [1, 0], y: [0, -8], scale: [1, 0.96] },
-          { duration: reduced ? 0.12 : 0.2, ease: EASE_CURVES.out },
-        );
-        const finish = () => {
+        gsap.to(banner, {
+          opacity: 0,
+          y: reduced ? 0 : -8,
+          scale: reduced ? 1 : 0.96,
+          duration: reduced ? 0.12 : 0.2,
+          ease: 'power2.out',
+          onComplete: () => {
+            if (activeCelebrationNode === banner) clearActiveCelebration();
+          },
+        });
+        setTimeout(() => {
           if (activeCelebrationNode === banner) clearActiveCelebration();
-        };
-        if (ctrl && typeof ctrl.then === 'function') {
-          ctrl.then(finish, finish);
-        }
-        setTimeout(finish, 260);
+        }, 280);
       } catch {
         clearActiveCelebration();
       }
@@ -201,8 +211,13 @@ export function createAnimationController() {
     if (!pressedEl) return;
     const btn = pressedEl;
     pressedEl = null;
-
     if (btn.disabled) return;
+
+    if (!cancelled && btn.classList.contains('crystal-theme-toggle')) {
+      btn.classList.remove('is-pressed');
+      animateCrystalToggle(btn);
+      return;
+    }
 
     const isPrimary =
       btn.classList.contains('btn-primary') ||
@@ -216,9 +231,8 @@ export function createAnimationController() {
       btn.classList.contains('weekday-pill') ||
       btn.classList.contains('preset-pill');
 
-    const bounce = cancelled ? 0 : isPicker ? 0.28 : 0.22;
     animatePressUp(btn, {
-      bounce,
+      bounce: cancelled ? 0 : isPicker ? 0.26 : 0.22,
       glint: !cancelled && !btn.classList.contains('calendar-day'),
       cancelled,
       event: e,
@@ -226,8 +240,8 @@ export function createAnimationController() {
 
     if (!cancelled) {
       const rippleColor = isPrimary
-        ? 'rgba(255, 255, 255, 0.44)'
-        : 'rgba(246, 141, 119, 0.22)';
+        ? 'rgba(255, 255, 255, 0.42)'
+        : 'rgba(245, 158, 11, 0.22)';
       spawnRipple(btn, e, rippleColor);
     }
   }
@@ -259,6 +273,12 @@ export function createAnimationController() {
   function flush(root = document) {
     if (!root) return;
 
+    if (pending.dashboardEntrance) {
+      pending.dashboardEntrance = false;
+      pending.staggerList = false;
+      animateDashboardEntrance(root);
+    }
+
     if (pending.viewEnterSelector) {
       const sel = pending.viewEnterSelector;
       pending.viewEnterSelector = null;
@@ -286,41 +306,39 @@ export function createAnimationController() {
     if (pending.staggerInsights) {
       pending.staggerInsights = false;
       const items = root.querySelectorAll('.kpi-card, .chart-card');
-      animateStaggerCards(items, { stepMs: 50, distanceY: 12 });
+      animateStaggerCards(items, { stepMs: 48, distanceY: 10 });
       const trendPath = root.querySelector('.trend-line-path');
-      if (trendPath) {
-        animateSvgCheck(trendPath.closest('svg'));
-      }
-      const bars = root.querySelectorAll('.weekday-bar-rect');
-      const reduced = prefersReducedMotion();
-      bars.forEach((bar, i) => {
+      if (trendPath) animateSvgCheck(trendPath.closest('svg'));
+      const bars = Array.from(root.querySelectorAll('.weekday-bar-rect'));
+      if (bars.length) {
+        const reduced = prefersReducedMotion();
         try {
-          motionAnimate(
-            bar,
-            reduced ? { opacity: [0.5, 1] } : { scaleY: [0.15, 1], opacity: [0.5, 1] },
+          gsap.fromTo(
+            bars,
+            reduced ? { opacity: 0.5 } : { scaleY: 0.15, opacity: 0.5, transformOrigin: 'bottom center' },
             reduced
-              ? { duration: 0.14, ease: EASE_CURVES.out }
+              ? { opacity: 1, duration: 0.14, ease: 'power2.out' }
               : {
-                  type: 'spring',
-                  bounce: 0,
+                  scaleY: 1,
+                  opacity: 1,
                   duration: 0.34,
-                  delay: Math.min(i * 0.035, 0.28),
+                  stagger: 0.035,
+                  ease: 'power3.out',
+                  clearProps: 'transform',
                 },
           );
-          markAnimated(bar, 'bar-grow');
+          bars.forEach((b) => markAnimated(b, 'bar-grow'));
         } catch {
           // ignore
         }
-      });
+      }
     }
 
     if (pending.modalOpenedTestId) {
       const testId = pending.modalOpenedTestId;
       pending.modalOpenedTestId = null;
       const modalCard = root.querySelector(`[data-testid="${testId}"]`);
-      if (modalCard) {
-        animateModalEnter(modalCard);
-      }
+      if (modalCard) animateModalEnter(modalCard);
     }
 
     if (pending.timerCompleteId) {
@@ -330,9 +348,7 @@ export function createAnimationController() {
         root.querySelector(`[data-habit-id="${id}"]`) ||
         root.querySelector(`[data-testid="habit-card-${id}"]`) ||
         root.querySelector(`[data-testid="habit-liquid-fill-${id}"]`)?.closest('.habit-card, .widget-item');
-      if (card) {
-        animateTimerComplete(card);
-      }
+      if (card) animateTimerComplete(card);
     }
 
     if (pending.checkPopId) {
@@ -342,11 +358,11 @@ export function createAnimationController() {
       if (btn) {
         animateElastic(btn, 1.18, 380, 'check-pop');
         const card = btn.closest('.habit-card, .widget-item');
-        const color = card ? getComputedStyle(card).getPropertyValue('--habit-color').trim() : '#7EE0B8';
+        const color = card ? getComputedStyle(card).getPropertyValue('--habit-color').trim() : '#22C55E';
         if (btn.classList.contains('checked')) {
           const svg = btn.querySelector('svg');
           if (svg) animateSvgCheck(svg);
-          spawnShockwave(btn, color || '#7EE0B8');
+          spawnShockwave(btn, color || '#22C55E');
           burstParticles(btn, { count: 18, spread: 95 });
           const ring = root.querySelector('.rail-ring-card svg, .progress-ring, [data-testid="progress-ring"]');
           if (ring && !prefersReducedMotion()) {
@@ -399,6 +415,8 @@ export function createAnimationController() {
     animateElastic,
     animateSvgCheck,
     animateStaggerCards,
+    animateDashboardEntrance,
+    animateCrystalToggle,
     animateModalEnter,
     animateViewEnter,
     animateSegmentedIndicator,

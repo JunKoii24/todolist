@@ -12,7 +12,8 @@ $installScript = Join-Path $PSScriptRoot "install.ps1"
 $uninstallScript = Join-Path $PSScriptRoot "uninstall.ps1"
 
 $portableMotionVendor = Join-Path $portableDir "app\public\vendor\motion.min.js"
-foreach ($req in @($portableExe, $portableMotionVendor, $zipPath, $setupExe, $shaPath, $installScript, $uninstallScript)) {
+$portableGsapVendor = Join-Path $portableDir "app\public\vendor\gsap.min.js"
+foreach ($req in @($portableExe, $portableMotionVendor, $portableGsapVendor, $zipPath, $setupExe, $shaPath, $installScript, $uninstallScript)) {
     if (-not (Test-Path $req)) {
         throw "Required packaged artifact missing: $req"
     }
@@ -137,8 +138,8 @@ try {
     $proc1 = Start-Process -FilePath $portableExe -ArgumentList "--data-dir", $tmpDataDir, "--port", "$port1", "--no-browser" -PassThru
 
     $health = Wait-ForHealth -Port $port1
-    if ($health.version -ne "2.1.0") {
-        throw "Expected /api/health version '2.1.0', got '$($health.version)'"
+    if ($health.version -ne "2.2.0") {
+        throw "Expected /api/health version '2.2.0', got '$($health.version)'"
     }
     $nodePid1 = [int]$health.pid
     Write-Host "Health OK: version=$($health.version), pid=$($health.pid), dataDir=$($health.dataDir)"
@@ -200,8 +201,8 @@ try {
     Write-Host "Relaunching portable HabitDaily.exe on port $port2 to verify persistence..."
     $proc2 = Start-Process -FilePath $portableExe -ArgumentList "--data-dir", $tmpDataDir, "--port", "$port2", "--no-browser" -PassThru
     $health2 = Wait-ForHealth -Port $port2
-    if ($health2.version -ne "2.1.0") {
-        throw "Expected /api/health version '2.1.0' after relaunch, got '$($health2.version)'"
+    if ($health2.version -ne "2.2.0") {
+        throw "Expected /api/health version '2.2.0' after relaunch, got '$($health2.version)'"
     }
     $nodePid2 = [int]$health2.pid
 
@@ -255,6 +256,7 @@ try {
         (Join-Path $tmpInstallDir "HabitDaily.exe"),
         (Join-Path $tmpInstallDir "runtime\node\node.exe"),
         (Join-Path $tmpInstallDir "app\src\server.mjs"),
+        (Join-Path $tmpInstallDir "app\public\vendor\gsap.min.js"),
         (Join-Path $tmpInstallDir "app\public\vendor\motion.min.js"),
         (Join-Path $tmpInstallDir "app\public\vendor\motion-engine.js"),
         (Join-Path $tmpInstallDir "app\public\js\mascots.js"),

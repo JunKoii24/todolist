@@ -14,21 +14,22 @@ function getIsoWeekday(dateStr) {
   return day === 0 ? 7 : day;
 }
 
-const LIQUID_PASTEL_PALETTE = [
-  '#F68D77', // coral
-  '#FFC48C', // peach
-  '#7EE0B8', // mint
-  '#7CC4FA', // sky
-  '#B8A2FF', // lavender
-  '#F29BC0', // rose
-  '#6CD4B8', // seafoam
+/* Warm Architectural Palette — ZERO purple / violet / indigo / blue */
+const WARM_PALETTE = [
+  '#26C26A', // emerald
+  '#F59E0B', // solar amber
+  '#EA6A4F', // terracotta
+  '#5BA882', // sage
+  '#FF9F43', // warm ochre
+  '#64748B', // neutral slate
+  '#D97706', // deep amber
 ];
 
 const RING_SEGMENTS = [
-  { color: '#FFC48C', name: 'peach' },    // top-right
-  { color: '#7EE0B8', name: 'mint' },     // bottom-right
-  { color: '#F68D77', name: 'coral' },    // bottom-left
-  { color: '#B8A2FF', name: 'lavender' }, // top-left
+  { color: '#26C26A', name: 'emerald' },    // top-right
+  { color: '#F59E0B', name: 'amber' },      // bottom-right
+  { color: '#EA6A4F', name: 'terracotta' }, // bottom-left
+  { color: '#94A3B8', name: 'stone' },      // top-left
 ];
 
 export function renderMultiSegmentRing({
@@ -100,8 +101,8 @@ export function renderMultiSegmentRing({
           cx="${cx}"
           cy="${cy}"
           r="${(r - strokeWidth * 0.65).toFixed(1)}"
-          fill="var(--glass-pill-bg)"
-          stroke="var(--glass-rim-soft)"
+          fill="var(--neu-recessed)"
+          stroke="var(--neu-rim-soft)"
           stroke-width="1"
         />
         ${trackArcs}
@@ -130,11 +131,10 @@ export function renderProgressRing(percent, size = 76, strokeWidth = 7) {
   return `
     <svg class="progress-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <defs>
-        <linearGradient id="progress-ring-rainbow" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#F68D77" />
-          <stop offset="35%" stop-color="#FFC48C" />
-          <stop offset="70%" stop-color="#7EE0B8" />
-          <stop offset="100%" stop-color="#B8A2FF" />
+        <linearGradient id="progress-ring-warm" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#F59E0B" />
+          <stop offset="50%" stop-color="#FF9F43" />
+          <stop offset="100%" stop-color="#26C26A" />
         </linearGradient>
       </defs>
       <circle
@@ -152,7 +152,7 @@ export function renderProgressRing(percent, size = 76, strokeWidth = 7) {
         cy="${cy}"
         r="${r}"
         fill="none"
-        stroke="url(#progress-ring-rainbow)"
+        stroke="url(#progress-ring-warm)"
         stroke-width="${strokeWidth}"
         stroke-linecap="round"
         stroke-dasharray="${circ.toFixed(2)}"
@@ -348,25 +348,24 @@ export function renderTrendChartSvg(points = [], { accentColor = 'var(--accent)'
     ? coords
         .map(
           (c, i) =>
-            `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.8" fill="${escapeXml(isAll ? LIQUID_PASTEL_PALETTE[i % LIQUID_PASTEL_PALETTE.length] : accentColor)}" stroke="var(--surface-solid)" stroke-width="1.8"><title>${escapeXml(`${c.date}: ${Math.round(c.rate)}%`)}</title></circle>`,
+            `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.8" fill="${escapeXml(isAll ? WARM_PALETTE[i % WARM_PALETTE.length] : accentColor)}" stroke="var(--surface-solid)" stroke-width="1.8"><title>${escapeXml(`${c.date}: ${Math.round(c.rate)}%`)}</title></circle>`,
         )
         .join('')
     : '';
 
-  const strokeUrl = isAll ? 'url(#trend-line-pastel)' : escapeXml(accentColor);
+  const strokeUrl = isAll ? 'url(#trend-line-warm)' : escapeXml(accentColor);
 
   return `
     <svg class="insights-svg trend-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Completion trend chart">
       <defs>
-        <linearGradient id="trend-line-pastel" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#F68D77" />
-          <stop offset="34%" stop-color="#FFC48C" />
-          <stop offset="68%" stop-color="#7EE0B8" />
-          <stop offset="100%" stop-color="#B8A2FF" />
+        <linearGradient id="trend-line-warm" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#EA6A4F" />
+          <stop offset="50%" stop-color="#F59E0B" />
+          <stop offset="100%" stop-color="#26C26A" />
         </linearGradient>
         <linearGradient id="trend-area-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${escapeXml(isAll ? '#B8A2FF' : accentColor)}" stop-opacity="0.30" />
-          <stop offset="100%" stop-color="${escapeXml(isAll ? '#7EE0B8' : accentColor)}" stop-opacity="0.02" />
+          <stop offset="0%" stop-color="${escapeXml(isAll ? '#F59E0B' : accentColor)}" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="${escapeXml(isAll ? '#26C26A' : accentColor)}" stop-opacity="0.02" />
         </linearGradient>
       </defs>
       ${gridLines}
@@ -428,7 +427,7 @@ export function renderWeekdayChartSvg(items = [], { weekStart = 1, lang = 'en', 
       const h = Math.max(d.rate > 0 ? 5 : 2, (d.rate / 100) * plotH);
       const y = padTop + plotH - h;
       const opacity = d.rate > 0 ? '0.94' : '0.32';
-      const barColor = isAll ? LIQUID_PASTEL_PALETTE[i % LIQUID_PASTEL_PALETTE.length] : accentColor;
+      const barColor = isAll ? WARM_PALETTE[i % WARM_PALETTE.length] : accentColor;
       const fill = d.rate > 0 ? barColor : 'var(--border-strong)';
       return `
         <g>

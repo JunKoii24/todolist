@@ -1,6 +1,6 @@
-# Habit Daily Windows (v2.1.0)
+# Habit Daily Windows (v2.2.0)
 
-Ứng dụng theo dõi thói quen hằng ngày chạy trực tiếp trên **Windows 10/11 (x64)**, thiết kế theo phong cách **Apple Liquid Glass Kit** (Light & Dark), kết hợp **Motion v12.43.0 spring physics 100% offline**, **thanh đếm ngược Liquid Fill chạy mượt 60fps từ trái sang phải**, **mascot Habi** và **đóng gói sẵn không cần cài đặt môi trường**.
+Ứng dụng theo dõi thói quen hằng ngày chạy trực tiếp trên **Windows 10/11 (x64)**, thiết kế theo phong cách **Neumorphic Soft-Stone (Light)** & **Architectural Slate-Mist (Dark)** không dùng tím/xanh-tím, kết hợp **GSAP v3 timelines + Motion v12.43.0 spring physics 100% offline**, **thanh đếm ngược Liquid Fill Vàng Hổ Phách → Xanh Ngọc 60fps từ trái sang phải**, **mascot Habi** và **đóng gói sẵn không cần cài đặt môi trường**.
 
 ---
 
@@ -17,16 +17,16 @@ Truy cập trang [**GitHub Releases**](https://github.com/JunKoii24/todolist/rel
 
 ---
 
-## Tính năng nổi bật (v2.1.0)
+## Tính năng nổi bật (v2.2.0)
 
-- **Giao diện Apple Liquid Glass Kit & Mascot Habi**:
-  - Bố cục kính mờ nhiều lớp (`backdrop-filter: blur(28px)`), thanh sidebar kính trong suốt với pill coral (`#F68D77`), thanh tìm kiếm/lọc nhanh, bảng tiến độ vòng tròn pastel đa đoạn ở cột phải cùng thẻ **Up Next & Timers**.
-  - Hỗ trợ chế độ **Light / Dark Liquid Glass / System** và song ngữ **Tiếng Việt / English**, đồng hành cùng mascot SVG **Habi**.
-- **Hiệu ứng Motion v12.43.0 Spring Physics (100% offline)**:
-  - Tích hợp sẵn `public/vendor/motion.min.js` không gọi CDN ngoài: phản hồi nhấn nút tức thì (`pointerdown` squish + spring release + specular glint), chuyển view/modal mượt mà (`scale(0.95) -> 1`) và pháo hoa confetti pastel khi hoàn thành (tôn trọng `prefers-reduced-motion`).
+- **Giao diện Neumorphic Soft-Stone & Architectural Slate-Mist (0% tím/violet)**:
+  - Chế độ **Light** bề mặt đá mềm `#EAEFF4` đổ bóng kép nổi/chìm tinh tế, thanh tìm kiếm & bộ lọc chìm, nút chuyển sáng/tối pha lê phát sáng (**Crystal Lens Toggle**), và điểm nhấn chức năng **Warm Solar Amber**, **Fresh Emerald**, **Warm Terracotta**, **Neutral Slate**.
+  - Chế độ **Dark** phong cách Slate-Mist kiến trúc (`#5A6472` → `#2E3540`), cột trái cong gọn, thanh chỉ số nhanh ở đầu trang, vòng tiến độ 4 đoạn ở cột phải cùng mascot **Habi** nổi gọn ở góc dưới phải.
+- **GSAP v3 Timelines + Motion v12.43.0 Spring Physics (100% offline)**:
+  - Tích hợp sẵn `public/vendor/gsap.min.js` và `public/vendor/motion.min.js` không gọi CDN ngoài: hoạt ảnh vào trang/thẻ có nhịp điệu, phản hồi nhấn nổi→chìm tức thì, hiệu ứng vòng sáng khi chuyển Light/Dark và pháo hoa confetti vàng hổ phách / xanh ngọc / đất nung (tôn trọng `prefers-reduced-motion`).
 - **Bộ đếm giờ Liquid Fill từ trái sang phải (60fps GPU)**:
   - Đặt thời lượng đếm ngược riêng (phút/giây hoặc preset `Off`, `1m`, `5m`, `15m`, `25m`).
-  - Thanh nước kính mờ (`.habit-liquid-fill`) chạy mượt `0% -> 100%` bằng `transform: scaleX()` qua `requestAnimationFrame` không trôi giờ, hỗ trợ **Start / Pause / Resume / Reset**, đồng bộ thời gian thực giữa cửa sổ chính và Mini-Widget.
+  - Thanh nước kính mờ Vàng Hổ Phách → Xanh Ngọc (`.habit-liquid-fill`) chạy mượt `0% -> 100%` bằng `transform: scaleX()` qua `requestAnimationFrame` không trôi giờ, hỗ trợ **Start / Pause / Resume / Reset**, đồng bộ thời gian thực giữa cửa sổ chính và Mini-Widget.
   - Tự động tính **Hoàn thành** và lưu bền vững vào SQLite khi bộ đếm về `00:00` (thói quen không đặt giờ vẫn check-in 1 chạm như bình thường).
 - **Trải nghiệm Windows gốc (Native Shell)**:
   - **System Tray** ở khay hệ thống (mở nhanh app, tạm dừng/bật nhắc nhở, thoát hoàn toàn).

@@ -2,7 +2,7 @@ import { createAnimationController } from './animations.js';
 import { api } from './api.js';
 import { createTranslator } from './i18n.js';
 import { renderIcon } from './icons.js';
-import { renderMascot } from './mascots.js';
+import { getHabitToneClass, renderMascot } from './mascots.js';
 import { createTimerManager } from './timer.js';
 
 function getLocalTodayStr() {
@@ -142,7 +142,7 @@ function renderWidgetTimerRow(h, todayStr) {
             cy="12"
             r="${r}"
             fill="none"
-            stroke="var(--hue-sky)"
+            stroke="var(--accent-amber, #F59E0B)"
             stroke-width="2.5"
             stroke-linecap="round"
             stroke-dasharray="${circ.toFixed(2)}"
@@ -158,28 +158,6 @@ function renderWidgetTimerRow(h, todayStr) {
       </div>
     </div>
   `;
-}
-
-const PASTEL_TONES = ['tone-lavender', 'tone-mint', 'tone-coral', 'tone-sky', 'tone-peach'];
-
-function getHabitToneClass(habit, idx = 0) {
-  const color = String(habit?.color || '').toLowerCase();
-  if (color.includes('ff5a5f') || color.includes('f43f5e') || color.includes('f68d77') || color.includes('ec4899')) {
-    return 'tone-coral';
-  }
-  if (color.includes('10b981') || color.includes('14b8a6') || color.includes('22c55e') || color.includes('7ee0b8')) {
-    return 'tone-mint';
-  }
-  if (color.includes('0ea5e9')) {
-    return 'tone-sky';
-  }
-  if (color.includes('ff8a00') || color.includes('f5b700') || color.includes('ffc48c')) {
-    return 'tone-peach';
-  }
-  if (color.includes('6366f1') || color.includes('8b5cf6') || color.includes('b8a2ff')) {
-    return 'tone-lavender';
-  }
-  return PASTEL_TONES[idx % PASTEL_TONES.length];
 }
 
 function renderWidget() {
@@ -235,7 +213,7 @@ function renderWidget() {
                       : ds?.status === 'paused'
                         ? ' timer-paused is-paused'
                         : '';
-                  const toneClass = getHabitToneClass(h, idx);
+                  const toneClass = getHabitToneClass(h.color);
                   const initialFill = hasTimer
                     ? ds.status === 'running' || ds.status === 'paused'
                       ? ds.progress
@@ -273,7 +251,7 @@ function renderWidget() {
                   return `
                     <div
                       class="widget-item ${toneClass}${completed ? ' completed is-completed' : ''}${timerClass}"
-                      style="--habit-color: ${escapeHtml(h.color || '#6366F1')}"
+                      style="--habit-color: ${escapeHtml(h.color || '#26C26A')}"
                       data-testid="habit-card-${idAttr}"
                       ${hasTimer ? `data-timer-habit-id="${idAttr}" data-timer-date="${escapeHtml(todayStr)}"` : ''}
                     >
