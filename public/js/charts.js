@@ -14,15 +14,110 @@ function getIsoWeekday(dateStr) {
   return day === 0 ? 7 : day;
 }
 
-const WEEKDAY_RAINBOW = [
-  '#FF5C77', // coral
-  '#FF9F1C', // amber
-  '#F5B700', // sun
-  '#10C997', // mint
-  '#0EA5E9', // sky
-  '#6366F1', // indigo
-  '#EC4899', // pink
+const LIQUID_PASTEL_PALETTE = [
+  '#F68D77', // coral
+  '#FFC48C', // peach
+  '#7EE0B8', // mint
+  '#7CC4FA', // sky
+  '#B8A2FF', // lavender
+  '#F29BC0', // rose
+  '#6CD4B8', // seafoam
 ];
+
+const RING_SEGMENTS = [
+  { color: '#FFC48C', name: 'peach' },    // top-right
+  { color: '#7EE0B8', name: 'mint' },     // bottom-right
+  { color: '#F68D77', name: 'coral' },    // bottom-left
+  { color: '#B8A2FF', name: 'lavender' }, // top-left
+];
+
+export function renderMultiSegmentRing({
+  completed = 0,
+  total = 0,
+  label = '',
+  size = 144,
+  strokeWidth = 14,
+} = {}) {
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const safeDone = Math.max(0, Math.min(safeTotal || Infinity, Number(completed) || 0));
+  const pct = safeTotal > 0 ? Math.max(0, Math.min(1, safeDone / safeTotal)) : 0;
+
+  const r = (size - strokeWidth - 4) / 2;
+  const cx = size / 2;
+  const cy = size / 2;
+  const circ = 2 * Math.PI * r;
+  const segCount = RING_SEGMENTS.length;
+  const gap = 5;
+  const segLen = circ / segCount - gap;
+  const activeArcTotal = pct * circ;
+
+  const trackArcs = RING_SEGMENTS.map((seg, i) => {
+    const rot = -90 + i * (360 / segCount);
+    return `
+      <circle
+        cx="${cx}"
+        cy="${cy}"
+        r="${r}"
+        fill="none"
+        stroke="${seg.color}"
+        stroke-opacity="0.22"
+        stroke-width="${strokeWidth}"
+        stroke-dasharray="${segLen.toFixed(2)} ${(circ - segLen).toFixed(2)}"
+        stroke-linecap="round"
+        transform="rotate(${rot} ${cx} ${cy})"
+      />
+    `;
+  }).join('');
+
+  const activeArcs = RING_SEGMENTS.map((seg, i) => {
+    const segStart = i * (circ / segCount);
+    const fillForSeg = Math.max(0, Math.min(segLen, activeArcTotal - segStart));
+    if (fillForSeg <= 0.4) return '';
+    const rot = -90 + i * (360 / segCount);
+    return `
+      <circle
+        class="multi-ring-segment"
+        cx="${cx}"
+        cy="${cy}"
+        r="${r}"
+        fill="none"
+        stroke="${seg.color}"
+        stroke-width="${strokeWidth}"
+        stroke-dasharray="${fillForSeg.toFixed(2)} ${(circ - fillForSeg).toFixed(2)}"
+        stroke-linecap="round"
+        transform="rotate(${rot} ${cx} ${cy})"
+      />
+    `;
+  }).join('');
+
+  const centerNum = safeTotal > 0 ? String(safeDone) : '0';
+  const caption = label || (safeTotal > 0 ? `${safeDone} / ${safeTotal}` : '0 / 0');
+
+  return `
+    <div class="multi-ring-wrap" data-testid="multi-segment-ring">
+      <svg class="multi-ring-svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${escapeXml(caption)}">
+        <circle
+          cx="${cx}"
+          cy="${cy}"
+          r="${(r - strokeWidth * 0.65).toFixed(1)}"
+          fill="var(--glass-pill-bg)"
+          stroke="var(--glass-rim-soft)"
+          stroke-width="1"
+        />
+        ${trackArcs}
+        ${activeArcs}
+        <text
+          x="${cx}"
+          y="${cy}"
+          text-anchor="middle"
+          dominant-baseline="central"
+          class="multi-ring-value tabular"
+        >${escapeXml(centerNum)}</text>
+      </svg>
+      <div class="multi-ring-caption">${escapeXml(caption)}</div>
+    </div>
+  `;
+}
 
 export function renderProgressRing(percent, size = 76, strokeWidth = 7) {
   const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
@@ -36,10 +131,10 @@ export function renderProgressRing(percent, size = 76, strokeWidth = 7) {
     <svg class="progress-ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <defs>
         <linearGradient id="progress-ring-rainbow" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#FF5C77" />
-          <stop offset="35%" stop-color="#FF9F1C" />
-          <stop offset="70%" stop-color="#10C997" />
-          <stop offset="100%" stop-color="#0EA5E9" />
+          <stop offset="0%" stop-color="#F68D77" />
+          <stop offset="35%" stop-color="#FFC48C" />
+          <stop offset="70%" stop-color="#7EE0B8" />
+          <stop offset="100%" stop-color="#B8A2FF" />
         </linearGradient>
       </defs>
       <circle
@@ -48,7 +143,7 @@ export function renderProgressRing(percent, size = 76, strokeWidth = 7) {
         cy="${cy}"
         r="${r}"
         fill="none"
-        stroke="var(--border)"
+        stroke="var(--border-subtle)"
         stroke-width="${strokeWidth}"
       />
       <circle
@@ -154,7 +249,7 @@ export function renderHeatmapSvg(cells = [], { weekStart = 1, lang = 'en', accen
     let fillOpacity = '1';
     if (accentColor && level > 0) {
       fill = accentColor;
-      fillOpacity = ['0.14', '0.35', '0.58', '0.80', '1'][level] || '1';
+      fillOpacity = ['0.16', '0.36', '0.58', '0.80', '1'][level] || '1';
     }
 
     const titleText =
@@ -163,7 +258,7 @@ export function renderHeatmapSvg(cells = [], { weekStart = 1, lang = 'en', accen
         : `${item.date}: ${done}`;
 
     rectsSvg.push(
-      `<rect class="heatmap-cell" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" rx="3" fill="${escapeXml(fill)}" fill-opacity="${fillOpacity}" data-date="${escapeXml(item.date)}" data-level="${level}"><title>${escapeXml(titleText)}</title></rect>`,
+      `<rect class="heatmap-cell" x="${x}" y="${y}" width="${cellSize}" height="${cellSize}" rx="3.5" fill="${escapeXml(fill)}" fill-opacity="${fillOpacity}" data-date="${escapeXml(item.date)}" data-level="${level}"><title>${escapeXml(titleText)}</title></rect>`,
     );
   }
 
@@ -253,30 +348,30 @@ export function renderTrendChartSvg(points = [], { accentColor = 'var(--accent)'
     ? coords
         .map(
           (c, i) =>
-            `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.6" fill="${escapeXml(isAll ? WEEKDAY_RAINBOW[i % WEEKDAY_RAINBOW.length] : accentColor)}" stroke="var(--surface)" stroke-width="1.6"><title>${escapeXml(`${c.date}: ${Math.round(c.rate)}%`)}</title></circle>`,
+            `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.8" fill="${escapeXml(isAll ? LIQUID_PASTEL_PALETTE[i % LIQUID_PASTEL_PALETTE.length] : accentColor)}" stroke="var(--surface-solid)" stroke-width="1.8"><title>${escapeXml(`${c.date}: ${Math.round(c.rate)}%`)}</title></circle>`,
         )
         .join('')
     : '';
 
-  const strokeUrl = isAll ? 'url(#trend-line-rainbow)' : escapeXml(accentColor);
+  const strokeUrl = isAll ? 'url(#trend-line-pastel)' : escapeXml(accentColor);
 
   return `
     <svg class="insights-svg trend-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Completion trend chart">
       <defs>
-        <linearGradient id="trend-line-rainbow" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#FF5C77" />
-          <stop offset="33%" stop-color="#FF9F1C" />
-          <stop offset="66%" stop-color="#10C997" />
-          <stop offset="100%" stop-color="#8B5CF6" />
+        <linearGradient id="trend-line-pastel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#F68D77" />
+          <stop offset="34%" stop-color="#FFC48C" />
+          <stop offset="68%" stop-color="#7EE0B8" />
+          <stop offset="100%" stop-color="#B8A2FF" />
         </linearGradient>
         <linearGradient id="trend-area-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${escapeXml(isAll ? '#8B5CF6' : accentColor)}" stop-opacity="0.28" />
-          <stop offset="100%" stop-color="${escapeXml(isAll ? '#0EA5E9' : accentColor)}" stop-opacity="0.02" />
+          <stop offset="0%" stop-color="${escapeXml(isAll ? '#B8A2FF' : accentColor)}" stop-opacity="0.30" />
+          <stop offset="100%" stop-color="${escapeXml(isAll ? '#7EE0B8' : accentColor)}" stop-opacity="0.02" />
         </linearGradient>
       </defs>
       ${gridLines}
       ${areaPath ? `<path d="${areaPath}" fill="url(#trend-area-grad)" />` : ''}
-      ${linePath ? `<path class="trend-line-path" d="${linePath}" fill="none" stroke="${strokeUrl}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+      ${linePath ? `<path class="trend-line-path" d="${linePath}" fill="none" stroke="${strokeUrl}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
       ${dots}
       ${xLabels}
     </svg>
@@ -330,14 +425,14 @@ export function renderWeekdayChartSvg(items = [], { weekStart = 1, lang = 'en', 
     .map((d, i) => {
       const cx = padLeft + i * colW + colW / 2;
       const x = cx - barW / 2;
-      const h = Math.max(d.rate > 0 ? 4 : 2, (d.rate / 100) * plotH);
+      const h = Math.max(d.rate > 0 ? 5 : 2, (d.rate / 100) * plotH);
       const y = padTop + plotH - h;
-      const opacity = d.rate > 0 ? '0.94' : '0.28';
-      const barColor = isAll ? WEEKDAY_RAINBOW[i % WEEKDAY_RAINBOW.length] : accentColor;
+      const opacity = d.rate > 0 ? '0.94' : '0.32';
+      const barColor = isAll ? LIQUID_PASTEL_PALETTE[i % LIQUID_PASTEL_PALETTE.length] : accentColor;
       const fill = d.rate > 0 ? barColor : 'var(--border-strong)';
       return `
         <g>
-          <rect class="weekday-bar-rect" style="transform-origin: ${cx.toFixed(1)}px ${(padTop + plotH).toFixed(1)}px" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="7" fill="${escapeXml(fill)}" fill-opacity="${opacity}">
+          <rect class="weekday-bar-rect" style="transform-origin: ${cx.toFixed(1)}px ${(padTop + plotH).toFixed(1)}px" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="9" fill="${escapeXml(fill)}" fill-opacity="${opacity}">
             <title>${escapeXml(`${d.label}: ${d.rate}% (${d.completed}/${d.total})`)}</title>
           </rect>
           <text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" class="svg-bar-value">${d.rate}%</text>

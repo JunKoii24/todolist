@@ -14,10 +14,11 @@ $exePath = Join-Path $repoRoot "build\HabitDaily.exe"
 $pkgJsonPath = Join-Path $repoRoot "package.json"
 $srcDir = Join-Path $repoRoot "src"
 $publicDir = Join-Path $repoRoot "public"
+$motionVendorPath = Join-Path $publicDir "vendor\motion.min.js"
 $installScript = Join-Path $PSScriptRoot "install.ps1"
 $uninstallScript = Join-Path $PSScriptRoot "uninstall.ps1"
 
-foreach ($required in @($exePath, $pkgJsonPath, $srcDir, $publicDir, $installScript, $uninstallScript)) {
+foreach ($required in @($exePath, $pkgJsonPath, $srcDir, $publicDir, $motionVendorPath, $installScript, $uninstallScript)) {
     if (-not (Test-Path $required)) {
         throw "Required packaging input missing: $required"
     }
@@ -58,14 +59,18 @@ Copy-Item -Path $nodeExePath -Destination (Join-Path $portableDir "runtime\node\
 Copy-Item -Path $pkgJsonPath -Destination (Join-Path $portableDir "app\package.json") -Force
 Copy-Item -Path $srcDir -Destination (Join-Path $portableDir "app\src") -Recurse -Force
 Copy-Item -Path $publicDir -Destination (Join-Path $portableDir "app\public") -Recurse -Force
+if (-not (Test-Path (Join-Path $portableDir "app\public\vendor\motion.min.js"))) {
+    throw "Packaged offline vendor missing: app\public\vendor\motion.min.js"
+}
 
 $readmeText = @"
-Habit Daily v2 for Windows (Portable x64)
-=========================================
+Habit Daily v2.1 for Windows (Portable x64)
+===========================================
 
-What's New in v2:
-- Bright multicolor UI with animated Habi mascots and rich interactive motion.
-- Per-habit countdown timer with automatic completion when the timer finishes.
+What's New in v2.1:
+- Apple Liquid Glass Kit UI (Light & Dark translucent glass surfaces, multi-segment progress ring, animated Habi mascot).
+- Left-to-right 60fps Liquid Fill countdown timer with automatic SQLite completion and cross-window sync.
+- Offline Motion spring engine (public/vendor/motion.min.js) with zero external network requests.
 - Live Mini-Widget (Always on Top) & native Windows reminder popups.
 
 Quick Start:

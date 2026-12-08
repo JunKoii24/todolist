@@ -1,19 +1,80 @@
 import {
+  EASE_CURVES,
+  SPRING_PRESETS,
   animateElastic,
+  animateModalEnter,
   animateNumberPop,
+  animatePressDown,
+  animatePressUp,
+  animateSegmentedIndicator,
   animateSpring,
   animateStaggerCards,
   animateSvgCheck,
+  animateTimerComplete,
+  animateTimerPause,
+  animateTimerStart,
+  animateViewEnter,
   burstParticles,
   markAnimated,
+  motionAnimate,
+  prefersReducedMotion,
   spawnRipple,
   spawnShockwave,
+  spawnSpecularGlint,
 } from '../vendor/motion-engine.js';
 import { renderMascot } from './mascots.js';
+
+export {
+  EASE_CURVES,
+  SPRING_PRESETS,
+  animateElastic,
+  animateModalEnter,
+  animateNumberPop,
+  animatePressDown,
+  animatePressUp,
+  animateSegmentedIndicator,
+  animateSpring,
+  animateStaggerCards,
+  animateSvgCheck,
+  animateTimerComplete,
+  animateTimerPause,
+  animateTimerStart,
+  animateViewEnter,
+  burstParticles,
+  spawnRipple,
+  spawnShockwave,
+  spawnSpecularGlint,
+};
+
+const INTERACTIVE_SELECTOR = [
+  '.btn',
+  '.btn-coral-cta',
+  '.sidebar-action-btn',
+  '.quick-circle-btn',
+  '.glass-icon-circle',
+  '.icon-btn',
+  '.habit-check-btn',
+  '.counter-btn',
+  '.nav-item',
+  '.filter-pill',
+  '.segmented-tab',
+  '.date-step-btn',
+  '.date-nav',
+  '.timer-btn',
+  '.color-swatch',
+  '.icon-option',
+  '.weekday-pill',
+  '.preset-pill',
+  '.calendar-day',
+].join(', ');
+
+const SMALL_ICON_SELECTOR =
+  '.icon-btn, .counter-btn, .quick-circle-btn, .glass-icon-circle, .date-nav, .color-swatch, .icon-option';
 
 export function createAnimationController() {
   let celebrationTimeout = null;
   let activeCelebrationNode = null;
+  let pressedEl = null;
 
   const pending = {
     checkPopId: null,
@@ -23,6 +84,9 @@ export function createAnimationController() {
     staggerInsights: false,
     confettiTargetSelector: null,
     celebrateBanner: null,
+    viewEnterSelector: null,
+    timerCompleteId: null,
+    segmentedIndicator: null,
   };
 
   function queue(updates = {}) {
@@ -33,6 +97,9 @@ export function createAnimationController() {
     if (updates.staggerInsights) pending.staggerInsights = true;
     if (updates.confettiTargetSelector) pending.confettiTargetSelector = updates.confettiTargetSelector;
     if (updates.celebrateBanner) pending.celebrateBanner = updates.celebrateBanner;
+    if (updates.viewEnterSelector) pending.viewEnterSelector = updates.viewEnterSelector;
+    if (updates.timerCompleteId) pending.timerCompleteId = updates.timerCompleteId;
+    if (updates.segmentedIndicator) pending.segmentedIndicator = updates.segmentedIndicator;
   }
 
   function getCelebrationHost(root = document) {
@@ -83,141 +150,167 @@ export function createAnimationController() {
     activeCelebrationNode = banner;
     host.appendChild(banner);
 
-    animateSpring(
-      banner,
-      [
-        { opacity: 0, transform: 'translateY(-10px) scale(0.95)' },
-        { opacity: 1, transform: 'translateY(1px) scale(1.01)', offset: 0.7 },
-        { opacity: 1, transform: 'translateY(0) scale(1)' },
-      ],
-      { duration: 360, animType: 'celebration-enter' },
-    );
+    const reduced = prefersReducedMotion();
+    try {
+      motionAnimate(
+        banner,
+        reduced
+          ? { opacity: [0, 1] }
+          : { opacity: [0, 1], y: [-10, 0], scale: [0.95, 1] },
+        reduced ? { duration: 0.14, ease: EASE_CURVES.out } : SPRING_PRESETS.modal,
+      );
+      markAnimated(banner, 'celebration-enter');
+    } catch {
+      // fallback static
+    }
 
     celebrationTimeout = setTimeout(() => {
       if (activeCelebrationNode !== banner) return;
-      if (typeof banner.animate === 'function') {
-        const anim = banner.animate(
-          [
-            { opacity: 1, transform: 'translateY(0) scale(1)' },
-            { opacity: 0, transform: 'translateY(-8px) scale(0.96)' },
-          ],
-          { duration: 220, easing: 'ease-out', fill: 'forwards' },
+      try {
+        const ctrl = motionAnimate(
+          banner,
+          reduced
+            ? { opacity: [1, 0] }
+            : { opacity: [1, 0], y: [0, -8], scale: [1, 0.96] },
+          { duration: reduced ? 0.12 : 0.2, ease: EASE_CURVES.out },
         );
-        anim.onfinish = () => {
+        const finish = () => {
           if (activeCelebrationNode === banner) clearActiveCelebration();
         };
-        setTimeout(() => {
-          if (activeCelebrationNode === banner) clearActiveCelebration();
-        }, 280);
-      } else {
+        if (ctrl && typeof ctrl.then === 'function') {
+          ctrl.then(finish, finish);
+        }
+        setTimeout(finish, 260);
+      } catch {
         clearActiveCelebration();
       }
     }, 3500);
   }
 
-  function handlePointerFeedback(e) {
-    const btn = e.target.closest(
-      '.btn, .sidebar-action-btn, .icon-btn, .habit-check-btn, .counter-btn, .nav-item, .filter-pill, .timer-btn, .color-swatch, .icon-option, .weekday-pill, .preset-pill, .calendar-day',
-    );
+  function handlePointerDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    const btn = e.target?.closest?.(INTERACTIVE_SELECTOR);
     if (!btn || btn.disabled) return;
 
-    const isPrimary = btn.classList.contains('btn-primary') || btn.classList.contains('filter-pill') && btn.classList.contains('active');
-    const rippleColor = isPrimary
-      ? 'rgba(255, 255, 255, 0.42)'
-      : 'rgba(99, 102, 241, 0.22)';
+    pressedEl = btn;
+    const isSmall = btn.matches(SMALL_ICON_SELECTOR);
+    animatePressDown(btn, { scale: isSmall ? 0.92 : 0.96 });
+  }
 
-    spawnRipple(btn, e, rippleColor);
+  function releasePressed(e, cancelled = false) {
+    if (!pressedEl) return;
+    const btn = pressedEl;
+    pressedEl = null;
 
-    if (btn.classList.contains('btn-primary')) {
-      animateSpring(
-        btn,
-        [
-          { transform: 'translateY(-1px) scale(0.95)' },
-          { transform: 'translateY(-2px) scale(1.04)', offset: 0.55 },
-          { transform: 'translateY(0) scale(1)' },
-        ],
-        { duration: 300, animType: 'cta-press' },
-      );
-    } else if (
-      btn.classList.contains('btn-secondary') ||
-      btn.classList.contains('btn-danger') ||
-      btn.classList.contains('sidebar-action-btn') ||
-      btn.classList.contains('timer-btn')
-    ) {
-      animateSpring(
-        btn,
-        [
-          { transform: 'scale(0.95)' },
-          { transform: 'scale(1.03)', offset: 0.55 },
-          { transform: 'scale(1)' },
-        ],
-        { duration: 260, animType: 'btn-spring' },
-      );
-    } else if (btn.classList.contains('icon-btn') || btn.classList.contains('counter-btn')) {
-      animateSpring(
-        btn,
-        [
-          { transform: 'scale(0.88)' },
-          { transform: 'scale(1.12)', offset: 0.55 },
-          { transform: 'scale(1)' },
-        ],
-        { duration: 240, animType: 'icon-bounce' },
-      );
-    } else if (btn.classList.contains('nav-item') || btn.classList.contains('filter-pill')) {
-      animateSpring(
-        btn,
-        [
-          { transform: 'scale(0.96)' },
-          { transform: 'scale(1.03)', offset: 0.55 },
-          { transform: 'scale(1)' },
-        ],
-        { duration: 230, animType: 'pill-glide' },
-      );
-    } else if (
+    if (btn.disabled) return;
+
+    const isPrimary =
+      btn.classList.contains('btn-primary') ||
+      btn.classList.contains('btn-coral-cta') ||
+      (btn.classList.contains('filter-pill') && btn.classList.contains('active')) ||
+      (btn.classList.contains('segmented-tab') && btn.classList.contains('active'));
+
+    const isPicker =
       btn.classList.contains('color-swatch') ||
       btn.classList.contains('icon-option') ||
       btn.classList.contains('weekday-pill') ||
-      btn.classList.contains('preset-pill')
-    ) {
-      animateElastic(btn, 1.16, 280, 'picker-pop');
-    } else {
-      markAnimated(btn, 'tap');
+      btn.classList.contains('preset-pill');
+
+    const bounce = cancelled ? 0 : isPicker ? 0.28 : 0.22;
+    animatePressUp(btn, {
+      bounce,
+      glint: !cancelled && !btn.classList.contains('calendar-day'),
+      cancelled,
+      event: e,
+    });
+
+    if (!cancelled) {
+      const rippleColor = isPrimary
+        ? 'rgba(255, 255, 255, 0.44)'
+        : 'rgba(246, 141, 119, 0.22)';
+      spawnRipple(btn, e, rippleColor);
+    }
+  }
+
+  function handlePointerUp(e) {
+    releasePressed(e, false);
+  }
+
+  function handlePointerCancel(e) {
+    releasePressed(e, true);
+  }
+
+  function handlePointerOut(e) {
+    if (!pressedEl) return;
+    if (e.target === pressedEl && !pressedEl.contains(e.relatedTarget)) {
+      releasePressed(e, true);
     }
   }
 
   function attach(root) {
     if (!root || root._animAttached) return;
     root._animAttached = true;
-    root.addEventListener('click', handlePointerFeedback, { passive: true });
+    root.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    root.addEventListener('pointerup', handlePointerUp, { passive: true });
+    root.addEventListener('pointercancel', handlePointerCancel, { passive: true });
+    root.addEventListener('pointerout', handlePointerOut, { passive: true });
   }
 
   function flush(root = document) {
     if (!root) return;
 
+    if (pending.viewEnterSelector) {
+      const sel = pending.viewEnterSelector;
+      pending.viewEnterSelector = null;
+      const viewEl = root.querySelector(sel);
+      if (viewEl) animateViewEnter(viewEl);
+    }
+
+    if (pending.segmentedIndicator) {
+      const { indicatorSelector, activeSelector, containerSelector } = pending.segmentedIndicator;
+      pending.segmentedIndicator = null;
+      const indicatorEl = indicatorSelector ? root.querySelector(indicatorSelector) : null;
+      const activeEl = activeSelector ? root.querySelector(activeSelector) : null;
+      const containerEl = containerSelector ? root.querySelector(containerSelector) : null;
+      if (indicatorEl && activeEl) {
+        animateSegmentedIndicator(indicatorEl, activeEl, containerEl);
+      }
+    }
+
     if (pending.staggerList) {
       pending.staggerList = false;
       const cards = root.querySelectorAll('.habit-card, .widget-item');
-      animateStaggerCards(cards, { stepMs: 42, distanceY: 12 });
+      animateStaggerCards(cards, { stepMs: 40, distanceY: 10 });
     }
 
     if (pending.staggerInsights) {
       pending.staggerInsights = false;
       const items = root.querySelectorAll('.kpi-card, .chart-card');
-      animateStaggerCards(items, { stepMs: 55, distanceY: 14 });
+      animateStaggerCards(items, { stepMs: 50, distanceY: 12 });
       const trendPath = root.querySelector('.trend-line-path');
       if (trendPath) {
         animateSvgCheck(trendPath.closest('svg'));
       }
       const bars = root.querySelectorAll('.weekday-bar-rect');
+      const reduced = prefersReducedMotion();
       bars.forEach((bar, i) => {
-        animateSpring(
-          bar,
-          [
-            { transform: 'scaleY(0.15)', opacity: 0.5 },
-            { transform: 'scaleY(1)', opacity: 1 },
-          ],
-          { duration: 360, delay: i * 35, fill: 'backwards', animType: 'bar-grow' },
-        );
+        try {
+          motionAnimate(
+            bar,
+            reduced ? { opacity: [0.5, 1] } : { scaleY: [0.15, 1], opacity: [0.5, 1] },
+            reduced
+              ? { duration: 0.14, ease: EASE_CURVES.out }
+              : {
+                  type: 'spring',
+                  bounce: 0,
+                  duration: 0.34,
+                  delay: Math.min(i * 0.035, 0.28),
+                },
+          );
+          markAnimated(bar, 'bar-grow');
+        } catch {
+          // ignore
+        }
       });
     }
 
@@ -226,15 +319,19 @@ export function createAnimationController() {
       pending.modalOpenedTestId = null;
       const modalCard = root.querySelector(`[data-testid="${testId}"]`);
       if (modalCard) {
-        animateSpring(
-          modalCard,
-          [
-            { opacity: 0, transform: 'translateY(18px) scale(0.92)' },
-            { opacity: 1, transform: 'translateY(-2px) scale(1.01)', offset: 0.72 },
-            { opacity: 1, transform: 'translateY(0) scale(1)' },
-          ],
-          { duration: 310, animType: 'modal-enter' },
-        );
+        animateModalEnter(modalCard);
+      }
+    }
+
+    if (pending.timerCompleteId) {
+      const id = pending.timerCompleteId;
+      pending.timerCompleteId = null;
+      const card =
+        root.querySelector(`[data-habit-id="${id}"]`) ||
+        root.querySelector(`[data-testid="habit-card-${id}"]`) ||
+        root.querySelector(`[data-testid="habit-liquid-fill-${id}"]`)?.closest('.habit-card, .widget-item');
+      if (card) {
+        animateTimerComplete(card);
       }
     }
 
@@ -243,14 +340,22 @@ export function createAnimationController() {
       pending.checkPopId = null;
       const btn = root.querySelector(`[data-testid="habit-toggle-${id}"]`);
       if (btn) {
-        animateElastic(btn, 1.22, 420, 'check-pop');
+        animateElastic(btn, 1.18, 380, 'check-pop');
         const card = btn.closest('.habit-card, .widget-item');
-        const color = card ? getComputedStyle(card).getPropertyValue('--habit-color').trim() : '#10C997';
+        const color = card ? getComputedStyle(card).getPropertyValue('--habit-color').trim() : '#7EE0B8';
         if (btn.classList.contains('checked')) {
           const svg = btn.querySelector('svg');
           if (svg) animateSvgCheck(svg);
-          spawnShockwave(btn, color || '#10C997');
+          spawnShockwave(btn, color || '#7EE0B8');
           burstParticles(btn, { count: 18, spread: 95 });
+          const ring = root.querySelector('.rail-ring-card svg, .progress-ring, [data-testid="progress-ring"]');
+          if (ring && !prefersReducedMotion()) {
+            try {
+              motionAnimate(ring, { scale: [0.95, 1.05, 1] }, SPRING_PRESETS.delight);
+            } catch {
+              // ignore
+            }
+          }
         }
       }
     }
@@ -262,7 +367,7 @@ export function createAnimationController() {
       if (valEl) {
         animateNumberPop(valEl);
         const card = valEl.closest('.habit-card, .widget-item');
-        if (card && card.classList.contains('completed')) {
+        if (card && (card.classList.contains('completed') || card.classList.contains('is-completed'))) {
           burstParticles(valEl, { count: 18, spread: 95 });
         }
       }
@@ -291,5 +396,17 @@ export function createAnimationController() {
     burstParticles,
     animateNumberPop,
     animateSpring,
+    animateElastic,
+    animateSvgCheck,
+    animateStaggerCards,
+    animateModalEnter,
+    animateViewEnter,
+    animateSegmentedIndicator,
+    animatePressDown,
+    animatePressUp,
+    spawnSpecularGlint,
+    animateTimerStart,
+    animateTimerPause,
+    animateTimerComplete,
   };
 }

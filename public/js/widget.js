@@ -55,6 +55,7 @@ const timerManager = createTimerManager({
     await api.checkinHabit(habit.id, payload);
     await loadWidgetData();
     anim.queue({
+      timerCompleteId: habit.id,
       confettiTargetSelector: `[data-testid="habit-card-${habit.id}"]`,
       celebrateBanner: {
         title: t('celebrationGreatJob'),
@@ -159,6 +160,28 @@ function renderWidgetTimerRow(h, todayStr) {
   `;
 }
 
+const PASTEL_TONES = ['tone-lavender', 'tone-mint', 'tone-coral', 'tone-sky', 'tone-peach'];
+
+function getHabitToneClass(habit, idx = 0) {
+  const color = String(habit?.color || '').toLowerCase();
+  if (color.includes('ff5a5f') || color.includes('f43f5e') || color.includes('f68d77') || color.includes('ec4899')) {
+    return 'tone-coral';
+  }
+  if (color.includes('10b981') || color.includes('14b8a6') || color.includes('22c55e') || color.includes('7ee0b8')) {
+    return 'tone-mint';
+  }
+  if (color.includes('0ea5e9')) {
+    return 'tone-sky';
+  }
+  if (color.includes('ff8a00') || color.includes('f5b700') || color.includes('ffc48c')) {
+    return 'tone-peach';
+  }
+  if (color.includes('6366f1') || color.includes('8b5cf6') || color.includes('b8a2ff')) {
+    return 'tone-lavender';
+  }
+  return PASTEL_TONES[idx % PASTEL_TONES.length];
+}
+
 function renderWidget() {
   document.title = 'Habit Daily \u2014 Mini Widget';
   const root = document.getElementById('app-root');
@@ -200,25 +223,38 @@ function renderWidget() {
         ${
           dueHabits.length > 0
             ? dueHabits
-                .map((h) => {
+                .map((h, idx) => {
                   const log = h.todayLog || { value: 0, completed: false };
                   const completed = Boolean(log.completed);
                   const streak = h.streaks?.current ?? 0;
                   const hasTimer = Number(h.timerSeconds) > 0;
                   const ds = hasTimer ? timerManager.getDisplayState(h, todayStr) : null;
                   const timerClass =
-                    ds?.status === 'running' ? ' timer-running' : ds?.status === 'paused' ? ' timer-paused' : '';
+                    ds?.status === 'running'
+                      ? ' timer-running is-running'
+                      : ds?.status === 'paused'
+                        ? ' timer-paused is-paused'
+                        : '';
+                  const toneClass = getHabitToneClass(h, idx);
+                  const initialFill = hasTimer
+                    ? ds.status === 'running' || ds.status === 'paused'
+                      ? ds.progress
+                      : completed
+                        ? 1
+                        : 0
+                    : 0;
+                  const idAttr = escapeHtml(h.id);
 
                   const control =
                     h.targetType === 'counter'
                       ? `
-                        <span class="counter-value tabular" style="min-width:auto;font-size:12px;font-weight:700" data-testid="habit-count-${escapeHtml(h.id)}">${log.value}/${h.targetCount}</span>
+                        <span class="counter-value tabular" style="min-width:auto;font-size:12px;font-weight:700" data-testid="habit-count-${idAttr}">${log.value}/${h.targetCount}</span>
                         <button
                           type="button"
                           class="counter-btn"
-                          data-testid="habit-inc-${escapeHtml(h.id)}"
+                          data-testid="habit-inc-${idAttr}"
                           data-action="widget-inc"
-                          data-id="${escapeHtml(h.id)}"
+                          data-id="${idAttr}"
                           aria-label="Increment"
                         >${renderIcon('plus', 13)}</button>
                       `
@@ -227,27 +263,32 @@ function renderWidget() {
                           type="button"
                           class="habit-check-btn ${completed ? 'checked' : ''}"
                           style="width:30px;height:30px;border-radius:9px"
-                          data-testid="habit-toggle-${escapeHtml(h.id)}"
+                          data-testid="habit-toggle-${idAttr}"
                           data-action="widget-toggle"
-                          data-id="${escapeHtml(h.id)}"
+                          data-id="${idAttr}"
                           aria-pressed="${completed ? 'true' : 'false'}"
                         >${completed ? renderIcon('check', 16) : ''}</button>
                       `;
 
                   return `
                     <div
-                      class="widget-item ${completed ? 'completed' : ''}${timerClass}"
+                      class="widget-item ${toneClass}${completed ? ' completed is-completed' : ''}${timerClass}"
                       style="--habit-color: ${escapeHtml(h.color || '#6366F1')}"
-                      data-testid="habit-card-${escapeHtml(h.id)}"
-                      ${hasTimer ? `data-timer-habit-id="${escapeHtml(h.id)}" data-timer-date="${escapeHtml(todayStr)}"` : ''}
+                      data-testid="habit-card-${idAttr}"
+                      ${hasTimer ? `data-timer-habit-id="${idAttr}" data-timer-date="${escapeHtml(todayStr)}"` : ''}
                     >
+                      ${
+                        hasTimer
+                          ? `<div class="habit-liquid-fill" data-testid="habit-liquid-fill-${idAttr}" data-progress="${initialFill.toFixed(4)}" style="transform: scaleX(${initialFill.toFixed(4)})" aria-hidden="true"><span class="habit-liquid-edge"></span></div>`
+                          : ''
+                      }
                       <div class="widget-item-top">
                         <div class="widget-item-left">
                           <span class="habit-icon-badge" style="width:30px;height:30px;border-radius:8px">${renderIcon(h.icon || 'check', 15)}</span>
                           <span class="widget-item-title">${escapeHtml(h.title)}</span>
                         </div>
                         <div class="widget-item-right">
-                          <span class="chip chip-streak tabular" data-testid="habit-streak-${escapeHtml(h.id)}">🔥 ${streak}</span>
+                          <span class="chip chip-streak tabular" data-testid="habit-streak-${idAttr}">🔥 ${streak}</span>
                           ${control}
                         </div>
                       </div>
@@ -311,11 +352,20 @@ export async function initWidget() {
         anim.queue({ counterPopId: id });
         renderWidget();
       } else if (action === 'widget-timer-start') {
-        timerManager.start(id);
+        if (timerManager.start(id)) {
+          const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+          anim.animateTimerStart?.(card, card?.querySelector('.habit-liquid-fill'));
+        }
       } else if (action === 'widget-timer-pause') {
-        timerManager.pause(id);
+        if (timerManager.pause(id)) {
+          const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+          anim.animateTimerPause?.(card, card?.querySelector('.habit-liquid-fill'));
+        }
       } else if (action === 'widget-timer-resume') {
-        timerManager.resume(id);
+        if (timerManager.resume(id)) {
+          const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+          anim.animateTimerStart?.(card, card?.querySelector('.habit-liquid-fill'));
+        }
       } else if (action === 'widget-timer-reset') {
         timerManager.reset(id);
       }

@@ -51,6 +51,7 @@ export function createTimerManager({
 }) {
   let sessions = {};
   let tickInterval = null;
+  let rafId = null;
   const completingKeys = new Set();
 
   function loadFromStorage() {
@@ -85,14 +86,33 @@ export function createTimerManager({
     return Object.values(sessions).some((s) => s && s.status === 'running');
   }
 
+  function rafLoop() {
+    rafId = null;
+    if (!hasRunningSessions()) return;
+    tick();
+    if (hasRunningSessions() && typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(rafLoop);
+    }
+  }
+
   function ensureTicker() {
     if (hasRunningSessions()) {
       if (!tickInterval) {
-        tickInterval = setInterval(tick, 100);
+        // Background-tab fallback so timers still auto-complete when rAF is throttled
+        tickInterval = setInterval(tick, 200);
       }
-    } else if (tickInterval) {
-      clearInterval(tickInterval);
-      tickInterval = null;
+      if (!rafId && typeof requestAnimationFrame === 'function') {
+        rafId = requestAnimationFrame(rafLoop);
+      }
+    } else {
+      if (tickInterval) {
+        clearInterval(tickInterval);
+        tickInterval = null;
+      }
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
     }
   }
 
@@ -198,6 +218,13 @@ export function createTimerManager({
 
       const habits = getHabits() || [];
       const habit = habits.find((h) => h.id === session.habitId);
+      if (typeof document !== 'undefined') {
+        const fillEl = document.querySelector(`[data-testid="habit-liquid-fill-${session.habitId}"]`);
+        if (fillEl) {
+          fillEl.style.transform = 'scaleX(1)';
+          fillEl.dataset.progress = '1.0000';
+        }
+      }
       if (habit && onAutoComplete) {
         await onAutoComplete(habit, session.dateStr);
       }
@@ -339,6 +366,12 @@ export function createTimerManager({
     }
   }
 
+  function getActiveSessions(dateStr = getTodayStr()) {
+    return Object.values(sessions).filter(
+      (s) => s && s.dateStr === dateStr && (s.status === 'running' || s.status === 'paused'),
+    );
+  }
+
   function syncDom(root = document) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
     const habits = getHabits() || [];
@@ -352,8 +385,23 @@ export function createTimerManager({
       if (!habit || !habit.timerSeconds) return;
 
       const ds = getDisplayState(habit, cardDate);
-      card.classList.toggle('timer-running', ds.status === 'running');
-      card.classList.toggle('timer-paused', ds.status === 'paused');
+      const isRunning = ds.status === 'running';
+      const isPaused = ds.status === 'paused';
+      const isCompleted =
+        card.classList.contains('completed') || card.classList.contains('is-completed');
+
+      card.classList.toggle('timer-running', isRunning);
+      card.classList.toggle('is-running', isRunning);
+      card.classList.toggle('timer-paused', isPaused);
+      card.classList.toggle('is-paused', isPaused);
+
+      const fillEl = card.querySelector('.habit-liquid-fill');
+      if (fillEl) {
+        const visualProgress = isRunning || isPaused ? ds.progress : isCompleted ? 1 : 0;
+        const clamped = Math.max(0, Math.min(1, visualProgress));
+        fillEl.style.transform = `scaleX(${clamped.toFixed(4)})`;
+        fillEl.dataset.progress = clamped.toFixed(4);
+      }
 
       const displayEl = card.querySelector(`[data-testid="habit-timer-display-${habitId}"]`);
       if (displayEl && displayEl.textContent !== ds.text) {
@@ -372,11 +420,22 @@ export function createTimerManager({
       const mascotHost = card.querySelector('[data-timer-mascot-host]');
       if (mascotHost) {
         const hasMascot = Boolean(mascotHost.querySelector(`[data-testid="mascot-timer-${habitId}"]`));
-        if (ds.status === 'running' && !hasMascot) {
+        if (isRunning && !hasMascot) {
           mascotHost.innerHTML = renderMascot('timer', { habitId });
-        } else if (ds.status !== 'running' && hasMascot) {
+        } else if (!isRunning && hasMascot) {
           mascotHost.innerHTML = '';
         }
+      }
+    });
+
+    const railDisplays = root.querySelectorAll('[data-rail-timer-display]');
+    railDisplays.forEach((el) => {
+      const habitId = el.getAttribute('data-rail-timer-display');
+      const habit = byId.get(habitId);
+      if (!habit || !habit.timerSeconds) return;
+      const ds = getDisplayState(habit, getTodayStr());
+      if (el.textContent !== ds.text) {
+        el.textContent = ds.text;
       }
     });
   }
@@ -416,6 +475,10 @@ export function createTimerManager({
       clearInterval(tickInterval);
       tickInterval = null;
     }
+    if (rafId && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', handleStorageEvent);
     }
@@ -425,6 +488,7 @@ export function createTimerManager({
     hydrateAndRecoverOverdue,
     reconcileHabits,
     getSession,
+    getActiveSessions,
     getRemainingMs,
     getDisplayState,
     start,

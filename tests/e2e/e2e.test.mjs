@@ -477,12 +477,21 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
   try {
     server = await startBackendServer(dataDir);
 
-    // Verify /favicon.ico returns 200 cleanly (never 404)
+    // Verify /favicon.ico and offline /vendor/motion.min.js return 200 cleanly (never 404)
     const faviconRes = await httpFetchText(`${server.baseUrl}/favicon.ico`);
     assert.equal(faviconRes.status, 200, `Expected /favicon.ico to return 200, got ${faviconRes.status}`);
+    const motionRes = await httpFetchText(`${server.baseUrl}/vendor/motion.min.js`);
+    assert.equal(motionRes.status, 200, `Expected /vendor/motion.min.js to return 200, got ${motionRes.status}`);
+    assert.ok(motionRes.body.length > 10000, 'Expected non-empty offline motion.min.js bundle');
 
     browser = await launchEdgeBrowser();
     const page = await browser.getInitialPage();
+    const externalRequests = [];
+    page.on('Network.requestWillBeSent', (params) => {
+      const url = params.request?.url || '';
+      if (!url || url.startsWith(server.baseUrl) || url.startsWith('data:') || url.startsWith('blob:')) return;
+      externalRequests.push(url);
+    });
     await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
     await page.goto(server.baseUrl);
@@ -490,19 +499,39 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     await page.waitForSelector('[data-testid="habit-list"]');
     await page.waitForSelector('[data-testid="mascot-empty"]');
 
-    // 0. Default Bright Light Theme, Luminance, Empty Mascot Geometry & Screenshot
+    // 0. Default Bright Light Liquid Glass Theme, Backdrop Filter, Coral Pill, Multi-Segment Ring & Empty Mascot
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(247, 250, 255)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
     );
     const defaultLightBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(defaultLightBg, 'rgb(247, 250, 255)', 'Default v2 body background should be #F7FAFF');
+    assert.equal(defaultLightBg, 'rgb(221, 227, 236)', 'Default v2.1 Liquid Glass body background should be #DDE3EC');
+
+    const liquidGlassAudit = await page.evaluate(() => {
+      const shell = document.querySelector('.app-shell');
+      const shellStyle = shell ? window.getComputedStyle(shell) : null;
+      const backdropFilter = shellStyle ? (shellStyle.backdropFilter || shellStyle.webkitBackdropFilter || '') : '';
+      const activeNav = document.querySelector('.nav-item.active');
+      const activeNavStyle = activeNav ? window.getComputedStyle(activeNav) : null;
+      const activeNavBg = activeNavStyle ? `${activeNavStyle.backgroundColor} ${activeNavStyle.backgroundImage}` : '';
+      const ringSvg = document.querySelector('.rail-ring-card svg');
+      const ringCircles = ringSvg ? ringSvg.querySelectorAll('circle').length : 0;
+      return { backdropFilter, activeNavBg, hasRingSvg: Boolean(ringSvg), ringCircles };
+    });
+    assert.match(liquidGlassAudit.backdropFilter, /blur\(/i, `Expected .app-shell frosted backdrop-filter blur, got: ${liquidGlassAudit.backdropFilter}`);
+    assert.ok(
+      /246,\s*141,\s*119|250,\s*155,\s*134|244,\s*129,\s*106/i.test(liquidGlassAudit.activeNavBg),
+      `Expected coral active nav pill background, got: ${liquidGlassAudit.activeNavBg}`,
+    );
+    assert.equal(liquidGlassAudit.hasRingSvg, true, 'Expected multi-segment circular progress ring SVG in right rail');
+    assert.ok(liquidGlassAudit.ringCircles >= 4, `Expected multi-segment ring circles >= 4, got ${liquidGlassAudit.ringCircles}`);
 
     await assertBrightMulticolorTheme(page, 'initial-empty-today');
     await assertMascotsAndLayout(page, ['mascot-hero', 'mascot-sidebar', 'mascot-empty'], 'desktop-empty-state');
     await page.captureScreenshot(path.join(ARTIFACTS_DIR, 'empty-state.png'));
+    assert.equal(externalRequests.length, 0, `Expected 0 external network requests, got: ${externalRequests.join(', ')}`);
     page.assertNoErrors('initial load & empty state');
 
     // 1. Theme Switching (Light <-> Dark <-> System) with v2 contracts
@@ -516,20 +545,20 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(247, 250, 255)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
     );
     const lightBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(lightBg, 'rgb(247, 250, 255)', 'Light theme body background should be #F7FAFF');
+    assert.equal(lightBg, 'rgb(221, 227, 236)', 'Light theme body background should be #DDE3EC');
 
     await clickAndVerifyMotion(page, '[data-testid="btn-theme-toggle"]', 'btn-theme-toggle');
     await page.waitForFunction(
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(13, 16, 23)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
     );
     const darkBg = await page.getComputedStyle('body', 'backgroundColor');
-    assert.equal(darkBg, 'rgb(13, 16, 23)', 'Dark theme body background should be #0D1017');
+    assert.equal(darkBg, 'rgb(15, 21, 34)', 'Dark theme body background should be #0F1522');
     assert.notEqual(darkBg, lightBg);
 
     await page.selectOption('[data-testid="select-theme"]', 'system');
@@ -543,7 +572,7 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'light',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(247, 250, 255)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(221, 227, 236)',
     );
 
     // 2. Create daily check habit & numeric counter habit (and verify R1 CTA + Modal motion)
@@ -941,7 +970,19 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     await page.waitForSelector(`[data-testid="habit-timer-pause-${timerId}"]`);
     await page.waitForSelector(`[data-testid="mascot-timer-${timerId}"]`);
 
-    // Wait for real countdown tick below 00:03
+    // Wait for real countdown tick below 00:03 AND verify left-to-right .habit-liquid-fill scaleX progresses
+    const readLiquidFillScaleX = (id) =>
+      page.evaluate((habitId) => {
+        const el =
+          document.querySelector(`[data-testid="habit-liquid-fill-${habitId}"]`) ||
+          document.querySelector(`[data-testid="habit-card-${habitId}"] .habit-liquid-fill`);
+        if (!el) return null;
+        const tr = window.getComputedStyle(el).transform;
+        if (!tr || tr === 'none') return 0;
+        const m = tr.match(/matrix\(([^,]+),/);
+        return m ? Number(m[1]) : 0;
+      }, id);
+
     await page.waitForFunction(
       (id) => {
         const text = document.querySelector(`[data-testid="habit-timer-display-${id}"]`)?.textContent?.trim();
@@ -950,8 +991,13 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       { timeoutMs: 4000, intervalMs: 50 },
       timerId,
     );
+    const fillScale1 = await readLiquidFillScaleX(timerId);
+    assert.ok(fillScale1 !== null && fillScale1 > 0 && fillScale1 < 1, `Expected .habit-liquid-fill scaleX in (0, 1) while running, got ${fillScale1}`);
+    await sleep(350);
+    const fillScale2 = await readLiquidFillScaleX(timerId);
+    assert.ok(fillScale2 !== null && fillScale2 > fillScale1, `Expected .habit-liquid-fill scaleX to advance smoothly (${fillScale1} -> ${fillScale2})`);
 
-    // Pause and verify timer freezes cleanly
+    // Pause and verify timer + liquid fill freeze cleanly
     await clickAndVerifyMotion(
       page,
       `[data-testid="habit-timer-pause-${timerId}"]`,
@@ -959,9 +1005,15 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     );
     await page.waitForSelector(`[data-testid="habit-timer-resume-${timerId}"]`);
     const pausedDisplay = await page.textContent(`[data-testid="habit-timer-display-${timerId}"]`);
+    const pausedFillScale = await readLiquidFillScaleX(timerId);
     await sleep(650);
     const pausedDisplayAfter = await page.textContent(`[data-testid="habit-timer-display-${timerId}"]`);
+    const pausedFillScaleAfter = await readLiquidFillScaleX(timerId);
     assert.equal(pausedDisplayAfter, pausedDisplay, 'Paused timer display should not tick down');
+    assert.ok(
+      Math.abs((pausedFillScaleAfter ?? 0) - (pausedFillScale ?? 0)) < 0.02,
+      `Paused liquid fill should freeze (${pausedFillScale} vs ${pausedFillScaleAfter})`,
+    );
 
     // Resume, then Reset to get a clean 3s run for running screenshot & completion
     await clickAndVerifyMotion(
@@ -975,9 +1027,10 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
     const resetDisplay = await page.textContent(`[data-testid="habit-timer-display-${timerId}"]`);
     assert.equal(resetDisplay, '00:03', 'Reset timer display should return to 00:03');
 
-    // Start full 3s countdown, verify running mascot geometry, capture timer-running.png, wait for auto-completion
+    // Start full 3s countdown, wait ~1.1s so liquid fill bar is clearly visible mid-progress, capture timer-running.png
     await page.click(`[data-testid="habit-timer-start-${timerId}"]`);
     await page.waitForSelector(`[data-testid="mascot-timer-${timerId}"]`);
+    await sleep(1100);
     await assertMascotsAndLayout(
       page,
       ['mascot-hero', 'mascot-sidebar', `mascot-timer-${timerId}`],
@@ -1038,9 +1091,10 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await page.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(13, 16, 23)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
     );
 
+    assert.equal(externalRequests.length, 0, `Expected 0 external network requests across session, got: ${externalRequests.join(', ')}`);
     page.assertNoErrors('main page before restart');
 
     // 9. Full Server & Browser Restart Persistence against the SAME --data-dir
@@ -1061,13 +1115,15 @@ test('Habit Daily Windows v2 — Full Headless Edge CDP E2E Parity, Motion, Time
       () => document.documentElement.getAttribute('data-theme') === 'dark',
     );
     await freshPage.waitForFunction(
-      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(13, 16, 23)',
+      () => window.getComputedStyle(document.body).backgroundColor === 'rgb(15, 21, 34)',
     );
 
     // Verify all 3 habits, timed completion, counts, streaks, and notes persisted
     await freshPage.waitForFunction(
       () => document.querySelectorAll('[data-testid^="habit-card-"]').length === 3,
     );
+    await sleep(450);
+    await freshPage.captureScreenshot(path.join(ARTIFACTS_DIR, 'dark-liquid-glass.png'));
     const persistedProgress = await freshPage.textContent('[data-testid="daily-progress-text"]');
     assert.match(persistedProgress, /3\s*\/\s*3\s*\(100%\)/);
 

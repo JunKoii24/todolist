@@ -1,6 +1,6 @@
-# Habit Daily Windows (v2.0.0)
+# Habit Daily Windows (v2.1.0)
 
-Ứng dụng theo dõi thói quen hằng ngày chạy trực tiếp trên **Windows 10/11 (x64)**, lấy cảm hứng giao diện và tính năng từ [habitdaily.app](https://habitdaily.app/), được thiết kế **tươi sáng đa sắc**, kèm **mascot Habi**, **hiệu ứng động phong phú**, **bộ đếm giờ đếm ngược cho từng thói quen** và **đóng gói sẵn không cần cài đặt môi trường**.
+Ứng dụng theo dõi thói quen hằng ngày chạy trực tiếp trên **Windows 10/11 (x64)**, thiết kế theo phong cách **Apple Liquid Glass Kit** (Light & Dark), kết hợp **Motion v12.43.0 spring physics 100% offline**, **thanh đếm ngược Liquid Fill chạy mượt 60fps từ trái sang phải**, **mascot Habi** và **đóng gói sẵn không cần cài đặt môi trường**.
 
 ---
 
@@ -17,16 +17,16 @@ Truy cập trang [**GitHub Releases**](https://github.com/JunKoii24/todolist/rel
 
 ---
 
-## Tính năng nổi bật (v2.0.0)
+## Tính năng nổi bật (v2.1.0)
 
-- **Giao diện tươi sáng nhiều màu & Mascot Habi**:
-  - Bảng màu sáng đa sắc (`coral`, `amber`, `mint`, `sky`, `violet`) cùng 8 biến thể mascot SVG **Habi** đồng hành theo trạng thái hoàn thành.
-  - Hỗ trợ chuyển đổi chế độ **Light / Dark / System** và song ngữ **Tiếng Việt / English**.
-- **Hiệu ứng nút bấm & tương tác động (100% offline)**:
-  - Ripple click, spring/elastic bounce, vẽ nét SVG, thanh/vòng tiến độ cầu vồng, hiệu ứng chuyển tab/modal mượt mà và pháo hoa confetti khi hoàn thành mục tiêu (tôn trọng `prefers-reduced-motion`).
-- **Bộ đếm giờ đếm ngược cho từng thói quen**:
+- **Giao diện Apple Liquid Glass Kit & Mascot Habi**:
+  - Bố cục kính mờ nhiều lớp (`backdrop-filter: blur(28px)`), thanh sidebar kính trong suốt với pill coral (`#F68D77`), thanh tìm kiếm/lọc nhanh, bảng tiến độ vòng tròn pastel đa đoạn ở cột phải cùng thẻ **Up Next & Timers**.
+  - Hỗ trợ chế độ **Light / Dark Liquid Glass / System** và song ngữ **Tiếng Việt / English**, đồng hành cùng mascot SVG **Habi**.
+- **Hiệu ứng Motion v12.43.0 Spring Physics (100% offline)**:
+  - Tích hợp sẵn `public/vendor/motion.min.js` không gọi CDN ngoài: phản hồi nhấn nút tức thì (`pointerdown` squish + spring release + specular glint), chuyển view/modal mượt mà (`scale(0.95) -> 1`) và pháo hoa confetti pastel khi hoàn thành (tôn trọng `prefers-reduced-motion`).
+- **Bộ đếm giờ Liquid Fill từ trái sang phải (60fps GPU)**:
   - Đặt thời lượng đếm ngược riêng (phút/giây hoặc preset `Off`, `1m`, `5m`, `15m`, `25m`).
-  - Hỗ trợ **Start / Pause / Resume / Reset**, đồng bộ thời gian thực giữa cửa sổ chính và Mini-Widget.
+  - Thanh nước kính mờ (`.habit-liquid-fill`) chạy mượt `0% -> 100%` bằng `transform: scaleX()` qua `requestAnimationFrame` không trôi giờ, hỗ trợ **Start / Pause / Resume / Reset**, đồng bộ thời gian thực giữa cửa sổ chính và Mini-Widget.
   - Tự động tính **Hoàn thành** và lưu bền vững vào SQLite khi bộ đếm về `00:00` (thói quen không đặt giờ vẫn check-in 1 chạm như bình thường).
 - **Trải nghiệm Windows gốc (Native Shell)**:
   - **System Tray** ở khay hệ thống (mở nhanh app, tạm dừng/bật nhắc nhở, thoát hoàn toàn).

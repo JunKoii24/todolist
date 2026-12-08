@@ -1,11 +1,6 @@
 import { createAnimationController } from './animations.js';
 import { api } from './api.js';
-import {
-  renderHeatmapSvg,
-  renderProgressRing,
-  renderTrendChartSvg,
-  renderWeekdayChartSvg,
-} from './charts.js';
+import * as charts from './charts.js';
 import {
   createTranslator,
   formatMonthLabel,
@@ -71,6 +66,7 @@ const state = {
   tab: 'today',
   selectedDate: getLocalTodayStr(),
   filter: 'due',
+  searchQuery: '',
   habits: [],
   summary: { dueCount: 0, completedDueCount: 0, totalCompletedCount: 0, completionRate: 0 },
   settings: {
@@ -134,6 +130,7 @@ const timerManager = createTimerManager({
     await loadHabits();
     const is100 = state.summary?.dueCount > 0 && state.summary?.completionRate >= 100;
     anim.queue({
+      timerCompleteId: habit.id,
       confettiTargetSelector: `[data-testid="habit-card-${habit.id}"]`,
       celebrateBanner: {
         title: is100 ? t('celebrationAllDone') : t('celebrationGreatJob'),
@@ -215,17 +212,48 @@ function isHabitDueForFilter(habit, dateStr) {
 }
 
 function getFilteredHabits() {
+  let list;
   if (state.filter === 'archived') {
-    return state.habits.filter((h) => h.archived);
+    list = state.habits.filter((h) => h.archived);
+  } else {
+    const active = state.habits.filter((h) => !h.archived);
+    if (state.filter === 'completed') {
+      list = active.filter((h) => h.todayLog?.completed === true);
+    } else if (state.filter === 'due') {
+      list = active.filter((h) => isHabitDueForFilter(h, state.selectedDate));
+    } else {
+      list = active;
+    }
   }
-  const active = state.habits.filter((h) => !h.archived);
-  if (state.filter === 'completed') {
-    return active.filter((h) => h.todayLog?.completed === true);
+  const q = String(state.searchQuery || '').trim().toLowerCase();
+  if (!q) return list;
+  return list.filter(
+    (h) =>
+      String(h.title || '').toLowerCase().includes(q) ||
+      String(h.quote || '').toLowerCase().includes(q),
+  );
+}
+
+const PASTEL_TONES = ['tone-lavender', 'tone-mint', 'tone-coral', 'tone-sky', 'tone-peach'];
+
+function getHabitToneClass(habit, idx = 0) {
+  const color = String(habit?.color || '').toLowerCase();
+  if (color.includes('ff5a5f') || color.includes('f43f5e') || color.includes('f68d77') || color.includes('ec4899')) {
+    return 'tone-coral';
   }
-  if (state.filter === 'due') {
-    return active.filter((h) => isHabitDueForFilter(h, state.selectedDate));
+  if (color.includes('10b981') || color.includes('14b8a6') || color.includes('22c55e') || color.includes('7ee0b8')) {
+    return 'tone-mint';
   }
-  return active;
+  if (color.includes('0ea5e9')) {
+    return 'tone-sky';
+  }
+  if (color.includes('ff8a00') || color.includes('f5b700') || color.includes('ffc48c')) {
+    return 'tone-peach';
+  }
+  if (color.includes('6366f1') || color.includes('8b5cf6') || color.includes('b8a2ff')) {
+    return 'tone-lavender';
+  }
+  return PASTEL_TONES[idx % PASTEL_TONES.length];
 }
 
 function normalizeMonthLogs(monthLogs) {
@@ -353,14 +381,17 @@ function renderSidebar() {
         <button type="button" class="nav-item ${state.tab === 'today' ? 'active' : ''}" data-testid="nav-today" data-action="nav" data-tab="today">
           ${renderIcon('today', 18)}
           <span>${escapeHtml(t('navToday'))}</span>
+          <span class="nav-arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" class="nav-item ${state.tab === 'insights' ? 'active' : ''}" data-testid="nav-insights" data-action="nav" data-tab="insights">
           ${renderIcon('insights', 18)}
           <span>${escapeHtml(t('navInsights'))}</span>
+          <span class="nav-arrow" aria-hidden="true">→</span>
         </button>
         <button type="button" class="nav-item ${state.tab === 'settings' ? 'active' : ''}" data-testid="nav-settings" data-action="nav" data-tab="settings">
           ${renderIcon('settings', 18)}
           <span>${escapeHtml(t('navSettings'))}</span>
+          <span class="nav-arrow" aria-hidden="true">→</span>
         </button>
       </nav>
 
@@ -372,6 +403,18 @@ function renderSidebar() {
       </div>
 
       ${renderMascot('sidebar', { label: t('mascotGreeting') })}
+
+      <div class="sidebar-quick-actions" aria-label="Quick actions">
+        <button type="button" class="quick-circle-btn is-coral" data-action="open-create" title="${escapeHtml(t('newHabit'))}" aria-label="${escapeHtml(t('newHabit'))}">
+          ${renderIcon('plus', 16)}
+        </button>
+        <button type="button" class="quick-circle-btn is-lavender" data-action="nav" data-tab="insights" title="${escapeHtml(t('navInsights'))}" aria-label="${escapeHtml(t('navInsights'))}">
+          ${renderIcon('insights', 16)}
+        </button>
+        <button type="button" class="quick-circle-btn is-glass" data-action="open-widget" title="${escapeHtml(t('openWidget'))}" aria-label="${escapeHtml(t('openWidget'))}">
+          ${renderIcon('widget', 16)}
+        </button>
+      </div>
 
       <div class="sidebar-footer">
         <button type="button" class="sidebar-action-btn" data-testid="btn-theme-toggle" data-action="toggle-theme">
@@ -473,12 +516,25 @@ function renderHabitCard(habit, index, totalVisible, isFutureDate) {
       : t('streakDays', { n: streakNum });
 
   const compactClass = state.settings.compactMode ? ' is-compact' : '';
-  const completedClass = completed ? ' completed' : '';
+  const completedClass = completed ? ' completed is-completed' : '';
   const hasNote = Boolean(log.note && log.note.trim());
   const hasTimer = Number(habit.timerSeconds) > 0;
   const ds = hasTimer ? timerManager.getDisplayState(habit, state.selectedDate) : null;
   const timerStateClass =
-    ds?.status === 'running' ? ' timer-running' : ds?.status === 'paused' ? ' timer-paused' : '';
+    ds?.status === 'running'
+      ? ' timer-running is-running'
+      : ds?.status === 'paused'
+        ? ' timer-paused is-paused'
+        : '';
+  const toneClass = getHabitToneClass(habit, index);
+  const initialFill = hasTimer
+    ? ds.status === 'running' || ds.status === 'paused'
+      ? ds.progress
+      : completed
+        ? 1
+        : 0
+    : 0;
+  const idAttr = escapeHtml(habit.id);
 
   const checkControl =
     habit.targetType === 'counter'
@@ -522,11 +578,16 @@ function renderHabitCard(habit, index, totalVisible, isFutureDate) {
 
   return `
     <article
-      class="habit-card${completedClass}${compactClass}${timerStateClass}"
+      class="habit-card ${toneClass}${completedClass}${compactClass}${timerStateClass}"
       style="--habit-color: ${escapeHtml(habit.color || '#6366F1')}"
-      data-testid="habit-card-${escapeHtml(habit.id)}"
-      ${hasTimer ? `data-timer-habit-id="${escapeHtml(habit.id)}" data-timer-date="${escapeHtml(state.selectedDate)}"` : ''}
+      data-testid="habit-card-${idAttr}"
+      ${hasTimer ? `data-timer-habit-id="${idAttr}" data-timer-date="${escapeHtml(state.selectedDate)}"` : ''}
     >
+      ${
+        hasTimer
+          ? `<div class="habit-liquid-fill" data-testid="habit-liquid-fill-${idAttr}" data-progress="${initialFill.toFixed(4)}" style="transform: scaleX(${initialFill.toFixed(4)})" aria-hidden="true"><span class="habit-liquid-edge"></span></div>`
+          : ''
+      }
       <div class="habit-main">
         ${habit.targetType === 'check' ? checkControl : ''}
         <div class="habit-icon-badge" aria-hidden="true">
@@ -630,52 +691,69 @@ function renderHabitCard(habit, index, totalVisible, isFutureDate) {
   `;
 }
 
-function renderTodayView() {
+function renderRightRail(summary, readable, relativeTag, isFutureDate) {
   const todayStr = getLocalTodayStr();
-  const isFutureDate = state.selectedDate > todayStr;
-  const readable = formatReadableDate(state.selectedDate, state.settings.language);
-  let relativeTag = '';
-  if (state.selectedDate === todayStr) relativeTag = ` · ${t('today')}`;
-  else if (state.selectedDate === addDays(todayStr, -1)) relativeTag = ` · ${t('yesterday')}`;
-  else if (state.selectedDate === addDays(todayStr, 1)) relativeTag = ` · ${t('tomorrow')}`;
-
-  const summary = state.summary || { dueCount: 0, completedDueCount: 0, completionRate: 0 };
-  const filtered = getFilteredHabits();
-  const hasAnyHabits = state.habits.length > 0;
-
+  const isToday = state.selectedDate === todayStr;
   const progressText =
     summary.dueCount > 0
       ? `${summary.completedDueCount} / ${summary.dueCount} (${summary.completionRate}%)`
       : `0 / 0 (0%)`;
 
+  const ringHtml =
+    typeof charts.renderMultiSegmentRing === 'function'
+      ? charts.renderMultiSegmentRing({
+          completed: summary.completedDueCount,
+          total: summary.dueCount,
+          label: t('railProgressLabel'),
+        })
+      : charts.renderProgressRing(summary.completionRate);
+
+  const activeSessions = timerManager.getActiveSessions(todayStr);
+  const byId = new Map(state.habits.map((h) => [h.id, h]));
+  const activeTimerItems = activeSessions
+    .map((s) => {
+      const h = byId.get(s.habitId);
+      if (!h) return null;
+      const ds = timerManager.getDisplayState(h, todayStr);
+      return { habit: h, ds, isTimer: true };
+    })
+    .filter(Boolean);
+
+  const activeTimerIds = new Set(activeTimerItems.map((item) => item.habit.id));
+  const upNextHabits = state.habits
+    .filter(
+      (h) =>
+        !h.archived &&
+        !activeTimerIds.has(h.id) &&
+        isHabitDueForFilter(h, state.selectedDate) &&
+        !h.todayLog?.completed,
+    )
+    .slice(0, Math.max(0, 4 - activeTimerItems.length))
+    .map((h) => ({ habit: h, ds: h.timerSeconds > 0 ? timerManager.getDisplayState(h, state.selectedDate) : null, isTimer: false }));
+
+  const railItems = [...activeTimerItems, ...upNextHabits];
+
   return `
-    <section>
-      <div class="view-header">
-        <div class="view-title-group">
-          <h1 class="view-title">${escapeHtml(t('navToday'))}</h1>
-        </div>
+    <aside class="workspace-rail" aria-label="Daily overview">
+      <div class="rail-date-strip">
         <div class="date-nav">
-          <button type="button" class="icon-btn" data-testid="btn-date-prev" data-action="date-prev" aria-label="Previous day">
-            ${renderIcon('chevronLeft', 16)}
+          <button type="button" class="icon-btn date-step-btn" data-testid="btn-date-prev" data-action="date-prev" aria-label="Previous day">
+            ${renderIcon('chevronLeft', 15)}
           </button>
           <span class="date-label tabular" data-testid="today-date-label">${escapeHtml(readable + relativeTag)}</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-testid="btn-date-today" data-action="date-today">
-            ${escapeHtml(t('today'))}
-          </button>
-          <button type="button" class="icon-btn" data-testid="btn-date-next" data-action="date-next" aria-label="Next day">
-            ${renderIcon('chevronRight', 16)}
+          <button type="button" class="icon-btn date-step-btn" data-testid="btn-date-next" data-action="date-next" aria-label="Next day">
+            ${renderIcon('chevronRight', 15)}
           </button>
         </div>
+        <button type="button" class="btn btn-secondary btn-sm date-step-btn ${isToday ? 'is-active' : ''}" data-testid="btn-date-today" data-action="date-today">
+          ${escapeHtml(t('today'))}
+        </button>
       </div>
 
-      ${
-        isFutureDate
-          ? `<div class="future-banner">${renderIcon('info', 16)} <span>${escapeHtml(t('futurePreviewNotice'))}</span></div>`
-          : ''
-      }
-
-      <div class="progress-card">
-        ${renderMascot('hero', { completionRate: summary.completionRate })}
+      <div class="rail-ring-card progress-card">
+        <div class="progress-ring-wrap" data-testid="daily-progress-ring">
+          ${ringHtml}
+        </div>
         <div class="progress-info">
           <div class="progress-title">${escapeHtml(t('dailyProgress'))}</div>
           <div class="progress-subtitle tabular" data-testid="daily-progress-text">
@@ -689,54 +767,178 @@ function renderTodayView() {
             <div class="progress-bar-fill" style="width: ${Math.min(100, Math.max(0, summary.completionRate))}%"></div>
           </div>
         </div>
-        <div class="progress-ring-wrap" data-testid="daily-progress-ring">
-          ${renderProgressRing(summary.completionRate)}
-        </div>
       </div>
 
-      <div class="toolbar-row">
-        <div class="filter-pills" role="tablist">
-          ${['due', 'all', 'completed', 'archived']
-            .map((key) => {
-              const labelKey =
-                key === 'due'
-                  ? 'filterDue'
-                  : key === 'all'
-                    ? 'filterAll'
-                    : key === 'completed'
-                      ? 'filterCompleted'
-                      : 'filterArchived';
-              return `
-                <button
-                  type="button"
-                  class="filter-pill ${state.filter === key ? 'active' : ''}"
-                  data-testid="filter-${key}"
-                  data-action="set-filter"
-                  data-filter="${key}"
-                >${escapeHtml(t(labelKey))}</button>
-              `;
-            })
-            .join('')}
+      <div class="rail-next-card" data-testid="rail-up-next">
+        <div class="rail-card-header">
+          <span class="rail-status-dot ${activeTimerItems.length > 0 ? 'is-live' : ''}" aria-hidden="true"></span>
+          <span>${escapeHtml(t('upNextTitle'))}</span>
+        </div>
+        <div class="rail-next-list">
+          ${
+            railItems.length > 0
+              ? railItems
+                  .map(({ habit, ds, isTimer }) => {
+                    const idAttr = escapeHtml(habit.id);
+                    const hasTimer = Number(habit.timerSeconds) > 0;
+                    const rightAction = isTimer
+                      ? ds.status === 'running'
+                        ? `<button type="button" class="timer-btn timer-btn-pause" data-action="timer-pause" data-id="${idAttr}" aria-label="${escapeHtml(t('timerPause'))}">${renderIcon('pause', 11)}</button>`
+                        : `<button type="button" class="timer-btn timer-btn-resume" data-action="timer-resume" data-id="${idAttr}" aria-label="${escapeHtml(t('timerResume'))}">${renderIcon('play', 11)}</button>`
+                      : hasTimer
+                        ? `<button type="button" class="timer-btn timer-btn-start" data-action="timer-start" data-id="${idAttr}" ${isFutureDate ? 'disabled' : ''} aria-label="${escapeHtml(t('timerStart'))}">${renderIcon('play', 11)}</button>`
+                        : `<button type="button" class="icon-btn" data-action="habit-toggle" data-id="${idAttr}" ${isFutureDate ? 'disabled' : ''} aria-label="${escapeHtml(habit.title)}">${renderIcon('check', 13)}</button>`;
+
+                    return `
+                      <div class="rail-next-item ${isTimer ? 'is-active-timer' : ''}" style="--habit-color: ${escapeHtml(habit.color || '#6366F1')}">
+                        <span class="rail-next-icon">${renderIcon(habit.icon || 'check', 14)}</span>
+                        <div class="rail-next-copy">
+                          <div class="rail-next-title">${escapeHtml(habit.title)}</div>
+                          ${
+                            hasTimer && ds
+                              ? `<div class="rail-next-meta tabular" data-rail-timer-display="${idAttr}">${escapeHtml(ds.text)}</div>`
+                              : `<div class="rail-next-meta">${escapeHtml(habit.targetType === 'counter' ? `${habit.todayLog?.value ?? 0}/${habit.targetCount}` : t('scheduleDaily'))}</div>`
+                          }
+                        </div>
+                        ${rightAction}
+                      </div>
+                    `;
+                  })
+                  .join('')
+              : `<div class="rail-next-empty">${escapeHtml(t('upNextEmpty'))}</div>`
+          }
         </div>
       </div>
+    </aside>
+  `;
+}
 
-      <div class="habit-list" data-testid="habit-list">
-        ${
-          filtered.length > 0
-            ? filtered.map((h, idx) => renderHabitCard(h, idx, filtered.length, isFutureDate)).join('')
-            : `
-              <div class="empty-state">
-                ${renderMascot('empty')}
-                <h3>${escapeHtml(hasAnyHabits ? t('emptyFiltered') : t('emptyTitle'))}</h3>
-                <p>${escapeHtml(hasAnyHabits ? '' : t('emptySubtitle'))}</p>
-                ${
-                  !hasAnyHabits
-                    ? `<button type="button" class="btn btn-primary" data-action="open-create">${renderIcon('plus', 16)} ${escapeHtml(t('newHabit'))}</button>`
-                    : ''
-                }
-              </div>
-            `
-        }
+function renderTodayView() {
+  const todayStr = getLocalTodayStr();
+  const isFutureDate = state.selectedDate > todayStr;
+  const readable = formatReadableDate(state.selectedDate, state.settings.language);
+  let relativeTag = '';
+  if (state.selectedDate === todayStr) relativeTag = ` · ${t('today')}`;
+  else if (state.selectedDate === addDays(todayStr, -1)) relativeTag = ` · ${t('yesterday')}`;
+  else if (state.selectedDate === addDays(todayStr, 1)) relativeTag = ` · ${t('tomorrow')}`;
+
+  const summary = state.summary || { dueCount: 0, completedDueCount: 0, completionRate: 0 };
+  const filtered = getFilteredHabits();
+  const hasAnyHabits = state.habits.length > 0;
+  const effectiveTheme = getEffectiveTheme(state.settings.theme);
+  const themeIcon = effectiveTheme === 'dark' ? 'sun' : 'moon';
+  const langCode = (state.settings.language || 'en').toUpperCase();
+
+  return `
+    <section class="today-workspace">
+      <header class="glass-topbar view-header">
+        <div class="view-title-group">
+          <h1 class="view-title">${escapeHtml(t('navToday'))}</h1>
+          <span class="title-accent-bar" aria-hidden="true"></span>
+        </div>
+        <div class="topbar-actions">
+          <div class="glass-search-wrap">
+            <input
+              type="search"
+              class="input glass-search-input"
+              placeholder="${escapeHtml(t('searchPlaceholder'))}"
+              value="${escapeHtml(state.searchQuery)}"
+              data-testid="habit-search-input"
+              data-field="searchQuery"
+              aria-label="${escapeHtml(t('searchPlaceholder'))}"
+            />
+          </div>
+          <button type="button" class="glass-icon-circle" data-action="toggle-theme" title="${escapeHtml(effectiveTheme === 'dark' ? t('themeLightSide') : t('themeDarkSide'))}" aria-label="${escapeHtml(effectiveTheme === 'dark' ? t('themeLightSide') : t('themeDarkSide'))}">
+            ${renderIcon(themeIcon, 16)}
+          </button>
+          <button type="button" class="glass-icon-circle tabular" data-testid="btn-lang-toggle" data-action="toggle-language" title="${escapeHtml(t('fieldLanguage'))}" aria-label="${escapeHtml(t('fieldLanguage'))}">
+            ${escapeHtml(langCode)}
+          </button>
+          <div class="mascot-avatar-badge">
+            ${renderMascot('hero', { completionRate: summary.completionRate })}
+          </div>
+        </div>
+      </header>
+
+      <div class="workspace-grid">
+        <div class="workspace-main">
+          ${
+            isFutureDate
+              ? `<div class="future-banner">${renderIcon('info', 16)} <span>${escapeHtml(t('futurePreviewNotice'))}</span></div>`
+              : ''
+          }
+
+          <div class="toolbar-row">
+            <div class="filter-pills segmented-tabs" role="tablist">
+              ${['due', 'all', 'completed', 'archived']
+                .map((key) => {
+                  const labelKey =
+                    key === 'due'
+                      ? 'filterDue'
+                      : key === 'all'
+                        ? 'filterAll'
+                        : key === 'completed'
+                          ? 'filterCompleted'
+                          : 'filterArchived';
+                  return `
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected="${state.filter === key ? 'true' : 'false'}"
+                      class="filter-pill segmented-tab ${state.filter === key ? 'active' : ''}"
+                      data-testid="filter-${key}"
+                      data-action="set-filter"
+                      data-filter="${key}"
+                    >${escapeHtml(t(labelKey))}</button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="habit-list" data-testid="habit-list">
+            ${
+              filtered.length > 0
+                ? filtered.map((h, idx) => renderHabitCard(h, idx, filtered.length, isFutureDate)).join('')
+                : `
+                  <div class="empty-state">
+                    ${renderMascot('empty')}
+                    <h3>${escapeHtml(hasAnyHabits ? t('emptyFiltered') : t('emptyTitle'))}</h3>
+                    <p>${escapeHtml(hasAnyHabits ? '' : t('emptySubtitle'))}</p>
+                    ${
+                      !hasAnyHabits
+                        ? `<button type="button" class="btn btn-primary" data-action="open-create">${renderIcon('plus', 16)} ${escapeHtml(t('newHabit'))}</button>`
+                        : ''
+                    }
+                  </div>
+                `
+            }
+          </div>
+
+          <div class="glass-bottom-bar">
+            <div class="dock-pill" aria-label="Workspace dock">
+              <button type="button" class="glass-icon-circle ${state.tab === 'today' ? 'is-active' : ''}" data-action="nav" data-tab="today" title="${escapeHtml(t('navToday'))}" aria-label="${escapeHtml(t('navToday'))}">
+                ${renderIcon('today', 16)}
+              </button>
+              <button type="button" class="glass-icon-circle ${state.tab === 'insights' ? 'is-active' : ''}" data-action="nav" data-tab="insights" title="${escapeHtml(t('navInsights'))}" aria-label="${escapeHtml(t('navInsights'))}">
+                ${renderIcon('insights', 16)}
+              </button>
+              <button type="button" class="glass-icon-circle ${state.tab === 'settings' ? 'is-active' : ''}" data-action="nav" data-tab="settings" title="${escapeHtml(t('navSettings'))}" aria-label="${escapeHtml(t('navSettings'))}">
+                ${renderIcon('settings', 16)}
+              </button>
+              <button type="button" class="glass-icon-circle" data-action="open-widget" title="${escapeHtml(t('openWidget'))}" aria-label="${escapeHtml(t('openWidget'))}">
+                ${renderIcon('widget', 16)}
+              </button>
+              <span class="dock-indicator" aria-hidden="true"></span>
+            </div>
+            <button type="button" class="btn btn-primary btn-coral-cta" data-testid="btn-add-habit-cta" data-action="open-create">
+              ${renderIcon('plus', 16)}
+              <span>${escapeHtml(t('addHabitCta'))}</span>
+            </button>
+          </div>
+        </div>
+
+        ${renderRightRail(summary, readable, relativeTag, isFutureDate)}
       </div>
     </section>
   `;
@@ -806,7 +1008,7 @@ function renderInsightsView() {
       <div class="chart-card">
         <h2 class="chart-card-title">${escapeHtml(t('heatmapTitle'))}</h2>
         <div class="heatmap-scroll" data-testid="insights-heatmap">
-          ${renderHeatmapSvg(data.heatmap || [], {
+          ${charts.renderHeatmapSvg(data.heatmap || [], {
             weekStart: state.settings.weekStart,
             lang: state.settings.language,
             accentColor: selectedHabit?.color || null,
@@ -818,13 +1020,13 @@ function renderInsightsView() {
         <div class="chart-card">
           <h2 class="chart-card-title">${escapeHtml(t('trendTitle'))}</h2>
           <div data-testid="insights-trend-chart">
-            ${renderTrendChartSvg(data.trend || [], { accentColor })}
+            ${charts.renderTrendChartSvg(data.trend || [], { accentColor })}
           </div>
         </div>
         <div class="chart-card">
           <h2 class="chart-card-title">${escapeHtml(t('weekdayTitle'))}</h2>
           <div data-testid="insights-weekday-chart">
-            ${renderWeekdayChartSvg(data.weekdayBreakdown || [], {
+            ${charts.renderWeekdayChartSvg(data.weekdayBreakdown || [], {
               weekStart: state.settings.weekStart,
               lang: state.settings.language,
               accentColor,
@@ -1439,6 +1641,12 @@ function render() {
   const root = document.getElementById('app-root');
   if (!root) return;
 
+  const activeEl = document.activeElement;
+  const preserveSearchFocus =
+    activeEl && activeEl.getAttribute && activeEl.getAttribute('data-testid') === 'habit-search-input';
+  const selStart = preserveSearchFocus ? activeEl.selectionStart : null;
+  const selEnd = preserveSearchFocus ? activeEl.selectionEnd : null;
+
   let viewHtml = '';
   if (state.tab === 'today') viewHtml = renderTodayView();
   else if (state.tab === 'insights') viewHtml = renderInsightsView();
@@ -1456,6 +1664,20 @@ function render() {
     ${renderNoteModal()}
     ${renderDetailModal()}
   `;
+
+  if (preserveSearchFocus) {
+    const searchEl = root.querySelector('[data-testid="habit-search-input"]');
+    if (searchEl) {
+      searchEl.focus();
+      if (typeof selStart === 'number' && typeof selEnd === 'number') {
+        try {
+          searchEl.setSelectionRange(selStart, selEnd);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
 
   timerManager.syncDom(root);
   anim.syncCelebrationSlot(root);
@@ -1480,11 +1702,14 @@ async function handleClick(e) {
     if (action === 'nav') {
       state.tab = target.dataset.tab;
       if (state.tab === 'insights') {
+        anim.queue({ viewEnterSelector: '.main-content > section' });
         await loadInsights();
         return;
       }
       if (state.tab === 'today') {
-        anim.queue({ staggerList: true });
+        anim.queue({ staggerList: true, viewEnterSelector: '.main-content > section' });
+      } else {
+        anim.queue({ viewEnterSelector: '.main-content > section' });
       }
       render();
     } else if (action === 'toggle-theme') {
@@ -1494,6 +1719,12 @@ async function handleClick(e) {
       applyTheme(nextTheme);
       render();
       await api.updateSettings({ theme: nextTheme });
+    } else if (action === 'toggle-language') {
+      const nextLang = state.settings.language === 'vi' ? 'en' : 'vi';
+      state.settings.language = nextLang;
+      t = createTranslator(nextLang);
+      render();
+      await api.updateSettings({ language: nextLang });
     } else if (action === 'open-widget') {
       window.open('/?mode=widget', 'habit_daily_widget', 'width=360,height=540');
     } else if (action === 'date-prev') {
@@ -1516,11 +1747,23 @@ async function handleClick(e) {
       anim.queue({ staggerList: true });
       render();
     } else if (action === 'timer-start') {
-      timerManager.start(target.dataset.id);
+      const id = target.dataset.id;
+      if (timerManager.start(id)) {
+        const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+        anim.animateTimerStart?.(card, card?.querySelector('.habit-liquid-fill'));
+      }
     } else if (action === 'timer-pause') {
-      timerManager.pause(target.dataset.id);
+      const id = target.dataset.id;
+      if (timerManager.pause(id)) {
+        const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+        anim.animateTimerPause?.(card, card?.querySelector('.habit-liquid-fill'));
+      }
     } else if (action === 'timer-resume') {
-      timerManager.resume(target.dataset.id);
+      const id = target.dataset.id;
+      if (timerManager.resume(id)) {
+        const card = document.querySelector(`[data-testid="habit-card-${id}"]`);
+        anim.animateTimerStart?.(card, card?.querySelector('.habit-liquid-fill'));
+      }
     } else if (action === 'timer-reset') {
       timerManager.reset(target.dataset.id);
     } else if (action === 'habit-toggle') {
@@ -1744,6 +1987,12 @@ async function handleClick(e) {
 function handleInput(e) {
   const field = e.target.dataset.field;
   if (!field) return;
+
+  if (field === 'searchQuery') {
+    state.searchQuery = e.target.value;
+    render();
+    return;
+  }
 
   if (state.habitModal.open && state.habitModal.form) {
     const f = state.habitModal.form;
