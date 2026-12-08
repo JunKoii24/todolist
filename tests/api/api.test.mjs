@@ -111,7 +111,7 @@ test('Full API integration: CRUD, counter/note preservation, future guard, insig
     const health = await apiJson(baseUrl, '/api/health');
     assert.equal(health.status, 200);
     assert.equal(health.body.status, 'ok');
-    assert.equal(health.body.version, '2.2.0');
+    assert.equal(health.body.version, '2.2.1');
     assert.equal(health.body.dataDir, path.resolve(dataDir));
 
     const initialSettings = await apiJson(baseUrl, '/api/settings');

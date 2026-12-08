@@ -58,6 +58,9 @@ namespace HabitDailyLauncher
 
         [DllImport("user32.dll")]
         public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     }
 
     internal sealed class LauncherOptions
@@ -962,10 +965,31 @@ namespace HabitDailyLauncher
             return null;
         }
 
+        private const string MainWindowTitle = "Habit Daily";
+        private const string WidgetWindowTitle = "Habit Daily \u2014 Mini Widget";
+
+        private static bool IsManagedEdgeProcess(IntPtr hWnd)
+        {
+            uint pid;
+            NativeMethods.GetWindowThreadProcessId(hWnd, out pid);
+            if (pid == 0) return false;
+            try
+            {
+                using (Process proc = Process.GetProcessById((int)pid))
+                {
+                    return string.Equals(proc.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         private void OpenMainWindow()
         {
             string url = _baseUrl + "/";
-            if (FocusWindowByTitle("Habit Daily", "Mini Widget"))
+            if (FocusWindowByTitle(MainWindowTitle))
             {
                 return;
             }
@@ -975,7 +999,7 @@ namespace HabitDailyLauncher
         private void OpenWidgetWindow()
         {
             string url = _baseUrl + "/?mode=widget";
-            if (FocusWindowByTitle("Habit Daily — Mini Widget", null) || FocusWindowByTitle("Mini Widget", null))
+            if (FocusWindowByTitle(WidgetWindowTitle))
             {
                 EnsureMiniWidgetTopMost();
                 return;
@@ -1052,14 +1076,14 @@ namespace HabitDailyLauncher
                 StringBuilder cls = new StringBuilder(64);
                 NativeMethods.GetClassName(hWnd, cls, cls.Capacity);
                 if (!string.Equals(cls.ToString(), "Chrome_WidgetWin_1", StringComparison.Ordinal)) return true;
+                if (!IsManagedEdgeProcess(hWnd)) return true;
 
                 int len = NativeMethods.GetWindowTextLength(hWnd);
                 if (len <= 0) return true;
                 StringBuilder sb = new StringBuilder(len + 1);
                 NativeMethods.GetWindowText(hWnd, sb, sb.Capacity);
                 string title = sb.ToString();
-                if (title.IndexOf("Habit Daily \u2014 Mini Widget", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    title.IndexOf("Mini Widget", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (string.Equals(title, WidgetWindowTitle, StringComparison.Ordinal))
                 {
                     NativeMethods.SetWindowPos(
                         hWnd,
@@ -1076,7 +1100,7 @@ namespace HabitDailyLauncher
             return found;
         }
 
-        private bool FocusWindowByTitle(string includeSubstring, string excludeSubstring)
+        private bool FocusWindowByTitle(string exactTitle)
         {
             bool focused = false;
             NativeMethods.EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
@@ -1085,15 +1109,14 @@ namespace HabitDailyLauncher
                 StringBuilder cls = new StringBuilder(64);
                 NativeMethods.GetClassName(hWnd, cls, cls.Capacity);
                 if (!string.Equals(cls.ToString(), "Chrome_WidgetWin_1", StringComparison.Ordinal)) return true;
+                if (!IsManagedEdgeProcess(hWnd)) return true;
 
                 int len = NativeMethods.GetWindowTextLength(hWnd);
                 if (len <= 0) return true;
                 StringBuilder sb = new StringBuilder(len + 1);
                 NativeMethods.GetWindowText(hWnd, sb, sb.Capacity);
                 string title = sb.ToString();
-                if (title.IndexOf(includeSubstring, StringComparison.OrdinalIgnoreCase) >= 0 &&
-                    title.IndexOf("Reminder", StringComparison.OrdinalIgnoreCase) < 0 &&
-                    (string.IsNullOrEmpty(excludeSubstring) || title.IndexOf(excludeSubstring, StringComparison.OrdinalIgnoreCase) < 0))
+                if (string.Equals(title, exactTitle, StringComparison.Ordinal))
                 {
                     NativeMethods.ShowWindow(hWnd, NativeMethods.SW_RESTORE);
                     NativeMethods.SetForegroundWindow(hWnd);
@@ -1121,13 +1144,15 @@ namespace HabitDailyLauncher
                     StringBuilder cls = new StringBuilder(64);
                     NativeMethods.GetClassName(hWnd, cls, cls.Capacity);
                     if (!string.Equals(cls.ToString(), "Chrome_WidgetWin_1", StringComparison.Ordinal)) return true;
+                    if (!IsManagedEdgeProcess(hWnd)) return true;
 
                     int len = NativeMethods.GetWindowTextLength(hWnd);
                     if (len <= 0) return true;
                     StringBuilder sb = new StringBuilder(len + 1);
                     NativeMethods.GetWindowText(hWnd, sb, sb.Capacity);
                     string title = sb.ToString();
-                    if (title.StartsWith("Habit Daily", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(title, MainWindowTitle, StringComparison.Ordinal) ||
+                        string.Equals(title, WidgetWindowTitle, StringComparison.Ordinal))
                     {
                         NativeMethods.PostMessage(hWnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                     }
